@@ -86,3 +86,9 @@ next-env.d.ts
 .idea/
 .DS_Store
 # <<< SD3 managed <<<
+
+# Files created when `sd3 init` is run inside this repo during development/testing
+.sd3/
+.claude/
+CLAUDE.md
+
