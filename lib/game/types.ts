@@ -1,0 +1,49 @@
+export type Categoria = "animal" | "objeto" | "herramienta" | "planta" | "deporte" | "otro";
+
+export interface Figura {
+  id: string;
+  nombre: string;
+  categoria: Categoria;
+  icono: string;
+}
+
+export interface Carton {
+  id: number;
+  celdas: string[];
+}
+
+export interface CartonEnJuego {
+  cartonId: number;
+  marcas: boolean[];
+}
+
+export type Modo = "manual" | "automatico";
+
+export interface Jugador {
+  id: string;
+  creditos: number;
+  modo: Modo;
+  cartones: CartonEnJuego[];
+  conectado: boolean;
+}
+
+export interface BolsaDeFichas {
+  figurasRestantes: string[];
+  figurasCantadas: string[];
+}
+
+export type PartidaEstado = "espera" | "en_curso" | "finalizada";
+
+export interface Ganador {
+  jugadorId: string;
+  cartonId: number;
+}
+
+export interface Partida {
+  id: string;
+  estado: PartidaEstado;
+  jugadores: Jugador[];
+  bolsa: BolsaDeFichas;
+  intervaloSorteoMs: number;
+  ganadores: Ganador[];
+}

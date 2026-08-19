@@ -1,0 +1,53 @@
+# Quickstart: Lotería de Animalitos Multijugador
+
+## Flujo de un jugador
+
+1. Abre la app → `app/page.tsx` genera/recupera su `playerId` de `sessionStorage` y llama a
+   `POST /api/game/join`. Recibe sus créditos (2 si es nuevo) y abre la conexión
+   `GET /api/game/stream`.
+2. Ve el `SelectorDeCartones`: los 10 cartones fijos, con los que ya tiene créditos suficientes
+   habilitados. Selecciona hasta 2 (sus 2 créditos) vía `POST /api/game/select-cards`.
+3. Con al menos un cartón seleccionado, aparece el botón "Comenzar sorteo". Al pulsarlo (cualquier
+   jugador de la sala puede hacerlo), `POST /api/game/start` dispara una cuenta regresiva
+   sincronizada (eventos SSE `cuenta_regresiva`: 3, 2, 1) que ven todos los jugadores; al llegar a
+   0 la partida pasa a `en_curso` y el servidor empieza a cantar figuras cada `intervaloSorteoMs`
+   (por defecto ~4s), transmitidas por SSE como eventos `ficha_cantada`.
+4. El jugador ve la `MesaSuperior` actualizarse en tiempo real. En modo manual (por defecto), hace
+   clic en la figura correspondiente dentro de su `Carton` — la UI llama a
+   `POST /api/game/mark`; si el servidor confirma, llega un evento `marca_actualizada` por SSE y
+   la celda se pinta como marcada.
+5. Con el `ModoSwitch` en automático, las celdas se marcan solas al recibir `ficha_cantada` sin
+   ninguna llamada extra del jugador (el servidor auto-marca y emite `marca_actualizada`).
+6. Cuando algún `CartonEnJuego` completa fila/columna/diagonal, el servidor detiene el sorteo,
+   emite `partida_finalizada` a todos, y el `AnuncioGanador` se muestra en pantalla.
+7. Cualquier jugador puede pulsar "Jugar de nuevo" en el `AnuncioGanador`, lo que llama a
+   `POST /api/game/restart` (FR-016) y devuelve a todos a la pantalla de selección de cartones
+   (paso 2) conservando sus créditos restantes.
+
+## Verificación manual (sin implementación de UI todavía)
+
+- Seleccionar un cartón y confirmar que la partida se queda en `espera` (no arranca sola);
+  pulsar "Comenzar sorteo" y confirmar que se ve/oye la cuenta 3, 2, 1 antes de la primera ficha.
+- Con dos pestañas del navegador abiertas en la misma URL, confirmar que ambas reciben la misma
+  secuencia de `ficha_cantada` al mismo tiempo (SC-002).
+- Intentar marcar una figura no cantada aún → debe rechazarse (409 `figura_no_cantada`).
+- Intentar seleccionar un tercer cartón sin créditos → debe rechazarse (409 `creditos_insuficientes`).
+- Provocar un empate (dos jugadores completan patrón con la misma ficha) → `partida_finalizada`
+  debe listar ambos jugadores como ganadores.
+- Activar el modo automático (`ModoSwitch`) y confirmar que el 100% de las figuras cantadas que
+  están en los cartones del jugador se marcan solas, sin ningún clic (SC-003); desactivarlo y
+  confirmar que vuelve a requerir clic manual.
+- Terminar una partida y pulsar "Jugar de nuevo": confirmar que la partida vuelve a `espera`, que
+  los créditos gastados en la partida anterior siguen descontados (no se resetean a 2), y que un
+  segundo jugador que intente reiniciar mientras la partida ya está `en_curso` recibe 409
+  `partida_no_finalizada`.
+
+## Requisitos de accesibilidad a verificar (Principio II)
+
+- Cada celda de cartón es un `<button>` real, no un `<div onClick>`, para que reciba foco de
+  teclado de forma nativa y responda a Enter/Espacio.
+- Cada celda tiene `aria-label={figura.nombre}` (no solo el ícono SVG).
+- El estado "marcada" no depende solo del color — añadir un indicador adicional (ej. icono de
+  check o `aria-pressed="true"`) para usuarios con dificultades de percepción de color.
+- Layout responsive: en pantallas angostas, la mesa superior y los cartones se apilan
+  verticalmente en vez de generar scroll horizontal.

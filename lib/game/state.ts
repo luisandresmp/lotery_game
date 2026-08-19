@@ -1,0 +1,280 @@
+import { randomUUID } from "node:crypto";
+
+import { emitirAJugador, emitirATodos } from "./broadcast";
+import { obtenerCarton } from "./cartones";
+import { crearBolsa, sacarFigura } from "./sorteo";
+import type { CartonEnJuego, Ganador, Jugador, Modo, Partida } from "./types";
+import { cartonGano } from "./victoria";
+
+const CREDITOS_INICIALES = 2;
+const INTERVALO_SORTEO_MS = 4000;
+
+function crearPartida(): Partida {
+  return {
+    id: randomUUID(),
+    estado: "espera",
+    jugadores: [],
+    bolsa: { figurasRestantes: [], figurasCantadas: [] },
+    intervaloSorteoMs: INTERVALO_SORTEO_MS,
+    ganadores: [],
+  };
+}
+
+interface EstadoGlobalJuego {
+  partida: Partida;
+  temporizadorId: ReturnType<typeof setInterval> | null;
+  cuentaRegresivaActiva: boolean;
+}
+
+// Anclado a globalThis: en `next dev`, cada Route Handler puede recompilarse como una
+// instancia de módulo separada (HMR/on-demand compilation), lo que rompería un singleton
+// basado solo en una variable de módulo — `partida` dejaría de ser realmente compartida
+// entre /join, /select-cards, /mark, etc. globalThis sí persiste entre esas instancias
+// dentro del mismo proceso Node (ver research.md, Decisión 2/3).
+declare global {
+  // eslint-disable-next-line no-var
+  var __loteriaEstadoGlobal: EstadoGlobalJuego | undefined;
+}
+
+const estadoGlobal: EstadoGlobalJuego = globalThis.__loteriaEstadoGlobal ?? {
+  partida: crearPartida(),
+  temporizadorId: null,
+  cuentaRegresivaActiva: false,
+};
+globalThis.__loteriaEstadoGlobal = estadoGlobal;
+
+const partida = estadoGlobal.partida;
+
+export function obtenerPartida(): Partida {
+  return partida;
+}
+
+export function obtenerJugador(playerId: string): Jugador | undefined {
+  return partida.jugadores.find((jugador) => jugador.id === playerId);
+}
+
+export function unirseJugador(playerIdExistente: string | null): Jugador {
+  const existente = playerIdExistente ? obtenerJugador(playerIdExistente) : undefined;
+  if (existente) {
+    return existente;
+  }
+  const jugador: Jugador = {
+    id: playerIdExistente ?? randomUUID(),
+    creditos: CREDITOS_INICIALES,
+    modo: "manual",
+    cartones: [],
+    conectado: false,
+  };
+  partida.jugadores.push(jugador);
+  return jugador;
+}
+
+export function marcarConectado(playerId: string, conectado: boolean): void {
+  const jugador = obtenerJugador(playerId);
+  if (jugador) {
+    jugador.conectado = conectado;
+  }
+}
+
+type ResultadoSeleccion =
+  | { ok: true; jugador: Jugador }
+  | { ok: false; error: "creditos_insuficientes" | "carton_invalido" };
+
+export function seleccionarCarton(
+  playerId: string,
+  cartonId: number,
+  accion: "seleccionar" | "deseleccionar"
+): ResultadoSeleccion {
+  const jugador = obtenerJugador(playerId);
+  const cartonBase = obtenerCarton(cartonId);
+  if (!jugador || !cartonBase) {
+    return { ok: false, error: "carton_invalido" };
+  }
+
+  if (accion === "deseleccionar") {
+    jugador.cartones = jugador.cartones.filter((c) => c.cartonId !== cartonId);
+    return { ok: true, jugador };
+  }
+
+  const yaSeleccionado = jugador.cartones.some((c) => c.cartonId === cartonId);
+  if (yaSeleccionado) {
+    return { ok: true, jugador };
+  }
+  if (jugador.creditos <= 0) {
+    return { ok: false, error: "creditos_insuficientes" };
+  }
+
+  jugador.creditos -= 1;
+  const nuevoCarton: CartonEnJuego = {
+    cartonId,
+    marcas: Array.from({ length: cartonBase.celdas.length }, () => false),
+  };
+  jugador.cartones.push(nuevoCarton);
+
+  return { ok: true, jugador };
+}
+
+type ResultadoInicio =
+  | { ok: true }
+  | { ok: false; error: "sin_cartones_seleccionados" | "partida_no_en_espera" };
+
+export function iniciarSorteo(): ResultadoInicio {
+  if (partida.estado !== "espera" || estadoGlobal.cuentaRegresivaActiva) {
+    return { ok: false, error: "partida_no_en_espera" };
+  }
+  const hayCartonesSeleccionados = partida.jugadores.some((j) => j.cartones.length > 0);
+  if (!hayCartonesSeleccionados) {
+    return { ok: false, error: "sin_cartones_seleccionados" };
+  }
+
+  estadoGlobal.cuentaRegresivaActiva = true;
+  emitirCuentaRegresiva(3);
+  return { ok: true };
+}
+
+function emitirCuentaRegresiva(segundosRestantes: number): void {
+  emitirATodos("cuenta_regresiva", { segundos: segundosRestantes });
+  setTimeout(() => {
+    if (segundosRestantes > 1) {
+      emitirCuentaRegresiva(segundosRestantes - 1);
+    } else {
+      estadoGlobal.cuentaRegresivaActiva = false;
+      iniciarPartida();
+    }
+  }, 1000);
+}
+
+export function cambiarModo(playerId: string, modo: Modo): void {
+  const jugador = obtenerJugador(playerId);
+  if (jugador) {
+    jugador.modo = modo;
+  }
+}
+
+type ResultadoMarca =
+  | { ok: true; celda: number }
+  | { ok: false; error: "figura_no_cantada" | "carton_invalido" | "partida_no_en_curso" };
+
+export function marcarManual(playerId: string, cartonId: number, celda: number): ResultadoMarca {
+  if (partida.estado !== "en_curso") {
+    return { ok: false, error: "partida_no_en_curso" };
+  }
+  const jugador = obtenerJugador(playerId);
+  const cartonEnJuego = jugador?.cartones.find((c) => c.cartonId === cartonId);
+  const cartonBase = obtenerCarton(cartonId);
+  if (!jugador || !cartonEnJuego || !cartonBase) {
+    return { ok: false, error: "carton_invalido" };
+  }
+
+  const figuraId = cartonBase.celdas[celda];
+  if (!figuraId || !partida.bolsa.figurasCantadas.includes(figuraId)) {
+    return { ok: false, error: "figura_no_cantada" };
+  }
+
+  cartonEnJuego.marcas[celda] = true;
+  emitirAJugador(playerId, "marca_actualizada", { cartonId, celda, marcada: true });
+
+  if (cartonGano(cartonEnJuego.marcas)) {
+    finalizarPartida([{ jugadorId: playerId, cartonId }]);
+  }
+
+  return { ok: true, celda };
+}
+
+type ResultadoReinicio = { ok: true } | { ok: false; error: "partida_no_finalizada" };
+
+export function reiniciarPartida(): ResultadoReinicio {
+  if (partida.estado !== "finalizada") {
+    return { ok: false, error: "partida_no_finalizada" };
+  }
+  partida.estado = "espera";
+  partida.bolsa = { figurasRestantes: [], figurasCantadas: [] };
+  partida.ganadores = [];
+  for (const jugador of partida.jugadores) {
+    jugador.cartones = [];
+  }
+  emitirATodos("partida_estado", { estado: "espera" });
+  return { ok: true };
+}
+
+function iniciarPartida(): void {
+  partida.estado = "en_curso";
+  partida.bolsa = crearBolsa();
+  partida.ganadores = [];
+  emitirATodos("partida_estado", { estado: "en_curso" });
+  estadoGlobal.temporizadorId = setInterval(tickSorteo, partida.intervaloSorteoMs);
+}
+
+function detenerTemporizador(): void {
+  if (estadoGlobal.temporizadorId !== null) {
+    clearInterval(estadoGlobal.temporizadorId);
+    estadoGlobal.temporizadorId = null;
+  }
+}
+
+function finalizarPartida(ganadores: Ganador[]): void {
+  partida.estado = "finalizada";
+  partida.ganadores = ganadores;
+  detenerTemporizador();
+  emitirATodos("partida_finalizada", { ganadores });
+}
+
+function tickSorteo(): void {
+  if (partida.estado !== "en_curso") {
+    detenerTemporizador();
+    return;
+  }
+
+  const figuraId = sacarFigura(partida.bolsa);
+  if (figuraId === null) {
+    finalizarPartida([]);
+    return;
+  }
+
+  emitirATodos("ficha_cantada", {
+    figuraId,
+    totalCantadas: partida.bolsa.figurasCantadas.length,
+  });
+
+  for (const jugador of partida.jugadores) {
+    if (jugador.modo !== "automatico") {
+      continue;
+    }
+    for (const cartonEnJuego of jugador.cartones) {
+      const cartonBase = obtenerCarton(cartonEnJuego.cartonId);
+      const indice = cartonBase?.celdas.indexOf(figuraId) ?? -1;
+      if (indice !== -1 && !cartonEnJuego.marcas[indice]) {
+        cartonEnJuego.marcas[indice] = true;
+        emitirAJugador(jugador.id, "marca_actualizada", {
+          cartonId: cartonEnJuego.cartonId,
+          celda: indice,
+          marcada: true,
+        });
+      }
+    }
+  }
+
+  const ganadoresEsteTick: Ganador[] = [];
+  for (const jugador of partida.jugadores) {
+    for (const cartonEnJuego of jugador.cartones) {
+      if (cartonGano(cartonEnJuego.marcas)) {
+        ganadoresEsteTick.push({ jugadorId: jugador.id, cartonId: cartonEnJuego.cartonId });
+      }
+    }
+  }
+  if (ganadoresEsteTick.length > 0) {
+    finalizarPartida(ganadoresEsteTick);
+  }
+}
+
+export function estadoInicialParaJugador(playerId: string) {
+  const jugador = unirseJugador(playerId);
+  return {
+    creditos: jugador.creditos,
+    cartones: jugador.cartones,
+    figurasCantadas: partida.bolsa.figurasCantadas,
+    partidaEstado: partida.estado,
+    modo: jugador.modo,
+    ganadores: partida.estado === "finalizada" ? partida.ganadores : [],
+  };
+}

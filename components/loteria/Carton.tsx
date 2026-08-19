@@ -1,0 +1,52 @@
+import { memo } from "react";
+
+import { obtenerCarton } from "@/lib/game/cartones";
+import { figuras } from "@/lib/game/figuras";
+import type { CartonEnJuego } from "@/lib/game/types";
+
+function figuraPorId(figuraId: string) {
+  return figuras.find((figura) => figura.id === figuraId);
+}
+
+function Carton({
+  cartonEnJuego,
+  onMarcar,
+}: {
+  cartonEnJuego: CartonEnJuego;
+  onMarcar: (cartonId: number, celda: number) => void;
+}) {
+  const cartonBase = obtenerCarton(cartonEnJuego.cartonId);
+  if (!cartonBase) return null;
+
+  return (
+    <section aria-label={`Cartón ${cartonEnJuego.cartonId}`} className="w-fit">
+      <h3 className="text-sm font-semibold text-slate-500">Cartón {cartonEnJuego.cartonId}</h3>
+      <div className="mt-1 grid grid-cols-4 gap-1">
+        {cartonBase.celdas.map((figuraId, celda) => {
+          const figura = figuraPorId(figuraId);
+          const marcada = cartonEnJuego.marcas[celda];
+          return (
+            <button
+              key={celda}
+              type="button"
+              aria-label={figura?.nombre ?? figuraId}
+              aria-pressed={marcada}
+              disabled={marcada}
+              onClick={() => onMarcar(cartonEnJuego.cartonId, celda)}
+              className={`flex h-14 w-14 items-center justify-center rounded-md border-2 text-2xl ${
+                marcada
+                  ? "border-green-600 bg-green-100"
+                  : "border-slate-300 bg-white hover:bg-slate-50"
+              }`}
+            >
+              <span aria-hidden="true">{figura?.icono}</span>
+              {marcada && <span className="sr-only"> (marcada)</span>}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export default memo(Carton);

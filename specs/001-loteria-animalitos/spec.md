@@ -1,0 +1,233 @@
+# Feature Specification: Lotería de Animalitos Multijugador
+
+**Feature Branch**: `001-loteria-animalitos`
+**Created**: 2026-08-19
+**Status**: Draft
+**Input**: User description: "Juego de Lotería/Bingo venezolano ('animalitos'), multijugador, con cartones 4x4, modo manual y automático de marcado, y sistema de créditos para seleccionar cartones."
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Jugar una partida en modo manual (Priority: P1)
+
+Un jugador entra a una partida, usa sus créditos para seleccionar uno o más de los 10 cartones
+predefinidos, y luego observa la mesa superior donde van saliendo las fichas sorteadas
+(animales, objetos, herramientas, plantas, deportes, etc.). Cada vez que sale una ficha que
+está presente en alguno de sus cartones, el jugador debe hacer clic/tap sobre esa figura en el
+cartón correspondiente para marcarla. El jugador gana en cuanto completa el patrón de victoria
+en alguno de sus cartones.
+
+**Why this priority**: Es la mecánica central del juego — sin esto no existe producto. Todo lo
+demás (modo automático, multijugador, créditos) es una variación o complemento sobre este flujo
+base.
+
+**Independent Test**: Puede probarse completamente con un solo jugador: seleccionar un cartón,
+iniciar una partida, dejar que salgan fichas, marcarlas manualmente y verificar que el sistema
+detecta la victoria al completarse el patrón.
+
+**Acceptance Scenarios**:
+
+1. **Given** un jugador con al menos 1 crédito disponible, **When** selecciona un cartón de los
+   10 disponibles, **Then** el sistema descuenta el crédito correspondiente y el cartón queda
+   asignado a su partida.
+2. **Given** una partida en curso con un cartón activo, **When** la mesa superior muestra una
+   ficha que está presente en el cartón del jugador, **Then** el jugador puede hacer clic sobre
+   esa figura en su cartón para marcarla.
+3. **Given** un jugador intenta marcar una figura de su cartón, **When** esa figura todavía no
+   ha sido cantada por la mesa superior, **Then** el sistema rechaza la marca (no permite marcar
+   fichas no sorteadas).
+4. **Given** un cartón con el patrón de victoria completo por fichas ya cantadas y marcadas,
+   **When** se marca la última figura del patrón, **Then** el sistema declara al jugador ganador
+   de la partida y detiene el sorteo.
+
+---
+
+### User Story 2 - Alternar entre marcado manual y automático (Priority: P2)
+
+Un jugador activa un switch/toggle para que sus cartones se marquen automáticamente cada vez que
+una figura presente en ellos es cantada, sin necesidad de hacer clic. El jugador puede alternar
+entre modo manual y automático en cualquier momento de la partida.
+
+**Why this priority**: Mejora la experiencia (menos posibilidad de perder por descuido) pero no
+es indispensable para que el juego funcione — el modo manual (US1) ya es un producto jugable
+completo.
+
+**Independent Test**: Con una partida en curso, activar el switch de modo automático y verificar
+que las figuras cantadas se marcan solas en los cartones del jugador sin interacción adicional;
+desactivarlo y verificar que vuelve a requerir clic manual.
+
+**Acceptance Scenarios**:
+
+1. **Given** un jugador con el modo automático activado, **When** la mesa superior canta una
+   figura presente en uno de sus cartones, **Then** esa figura se marca automáticamente sin que
+   el jugador haga clic.
+2. **Given** una partida en curso en modo manual con algunas figuras ya marcadas, **When** el
+   jugador activa el modo automático, **Then** las marcas manuales previas se conservan y las
+   figuras cantadas a partir de ese momento se marcan solas.
+3. **Given** el modo automático activado, **When** el jugador lo desactiva, **Then** las figuras
+   que salgan cantadas a partir de ese momento requieren clic manual para marcarse.
+
+---
+
+### User Story 3 - Partida multijugador sincronizada (Priority: P3)
+
+Varios jugadores participan en la misma partida al mismo tiempo. Todos ven la misma mesa
+superior con las mismas fichas sorteadas, en el mismo orden y al mismo tiempo, pero cada
+jugador solo ve y puede interactuar con los cartones que él mismo seleccionó — nunca los
+cartones de otros jugadores. Cuando cualquier jugador completa el patrón de victoria, la
+partida termina para todos y se anuncia quién ganó.
+
+**Why this priority**: Es lo que convierte el juego en "lotería" real (varias personas jugando
+la misma tanda de fichas), pero el valor central del juego (US1) y su mejora de UX (US2) pueden
+construirse y probarse primero contra una sola sesión antes de resolver la sincronización entre
+múltiples jugadores.
+
+**Independent Test**: Abrir la misma partida desde dos sesiones/dispositivos distintos, verificar
+que ambas ven las mismas fichas cantadas en el mismo momento, que cada una solo ve sus propios
+cartones, y que cuando una gana, la otra recibe la notificación de fin de partida.
+
+**Acceptance Scenarios**:
+
+1. **Given** dos o más jugadores en la misma partida, **When** la mesa superior canta una nueva
+   ficha, **Then** todos los jugadores de esa partida ven la misma ficha aparecer al mismo tiempo.
+2. **Given** dos jugadores en la misma partida, **When** el jugador A selecciona sus cartones,
+   **Then** el jugador B no puede ver ni interactuar con los cartones del jugador A.
+3. **Given** una partida multijugador en curso, **When** un jugador completa el patrón de
+   victoria, **Then** el sorteo se detiene para todos y todos los jugadores reciben el anuncio
+   de quién ganó.
+
+---
+
+### Edge Cases
+
+- ¿Qué pasa si un jugador no tiene créditos suficientes para seleccionar ningún cartón? El
+  sistema MUST impedir la selección y comunicar claramente que no hay créditos disponibles.
+- ¿Qué pasa si una ficha ya fue cantada y vuelve a "salir"? No debe ocurrir — el sistema MUST
+  garantizar que cada ficha se canta como máximo una vez por partida.
+- ¿Qué pasa si dos jugadores completan el patrón de victoria con la misma ficha cantada
+  (empate exacto)? El sistema MUST declarar a ambos como ganadores de esa partida.
+- ¿Qué pasa si un jugador se desconecta o cierra la pestaña a mitad de partida? La partida MUST
+  continuar para el resto de los jugadores; el jugador desconectado pierde la oportunidad de
+  marcar fichas mientras esté fuera, pero conserva sus cartones y créditos gastados.
+- ¿Qué pasa si se agotan todas las fichas de la bolsa sin que nadie complete el patrón? La
+  partida MUST finalizar sin ganador y notificarlo a todos los jugadores.
+- ¿Qué pasa si un jugador intenta marcar manualmente una figura que no está en ninguno de sus
+  cartones o que no ha salido todavía? El sistema MUST ignorar/rechazar esa acción sin afectar
+  el resto del juego.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: El sistema MUST ofrecer un catálogo fijo de 10 cartones predefinidos (siempre
+  iguales entre partidas), cada uno organizado en una cuadrícula de 4x4 (16 posiciones) con una
+  combinación de figuras del set disponible (animales, objetos, herramientas, plantas, deportes
+  y otras figuras típicas de Venezuela).
+- **FR-002**: El sistema MUST permitir a cada jugador elegir cuáles de los 10 cartones quiere
+  usar antes de que comience o al unirse a una partida.
+- **FR-003**: El sistema MUST asignar a cada jugador nuevo un saldo inicial de 2 créditos.
+- **FR-004**: El sistema MUST descontar 1 crédito por cada cartón seleccionado por el jugador, y
+  MUST impedir seleccionar más cartones de los que el saldo de créditos permita cubrir.
+- **FR-005**: El sistema MUST realizar el sorteo de fichas de forma aleatoria y sin repetición
+  dentro de una misma partida, mostrando las fichas sorteadas en una "mesa superior" visible
+  para todos los jugadores de esa partida.
+- **FR-006**: El sistema MUST sincronizar la mesa superior (orden y momento de aparición de cada
+  ficha) entre todos los jugadores de una misma partida, de modo que todos vean la misma ficha
+  cantada al mismo tiempo.
+- **FR-007**: El sistema MUST permitir a cada jugador ver y operar exclusivamente los cartones
+  que él mismo seleccionó, sin poder ver ni interactuar con los cartones de otros jugadores de
+  la misma partida.
+- **FR-008**: En modo manual, el sistema MUST permitir marcar en un cartón únicamente figuras
+  que ya hayan sido cantadas por la mesa superior, mediante clic/tap del jugador.
+- **FR-009**: El sistema MUST ofrecer un control (switch/toggle) por jugador para alternar entre
+  modo de marcado manual y modo de marcado automático en cualquier momento de la partida.
+- **FR-010**: En modo automático, el sistema MUST marcar automáticamente en los cartones del
+  jugador cualquier figura cantada que esté presente en ellos, sin requerir clic.
+- **FR-011**: El sistema MUST detectar cuándo un cartón completa el patrón de victoria — definido
+  como cualquier fila horizontal completa, cualquier columna vertical completa, o cualquiera de
+  las dos diagonales completas de 4 figuras — usando solo figuras que ya fueron cantadas, y MUST
+  declarar la partida ganada en cuanto esto ocurra.
+- **FR-012**: El sistema MUST detener el sorteo de fichas para todos los jugadores en cuanto se
+  declara un ganador, y MUST notificar el resultado a todos los participantes de la partida.
+- **FR-013**: El sistema MUST agrupar a todos los jugadores conectados en una única sala pública
+  compartida por partida (sin salas privadas ni códigos de invitación en esta versión), de modo
+  que esa sala tenga su propia mesa superior independiente mientras esté en curso.
+- **FR-014**: Una vez iniciado el sorteo (ver FR-017), el sistema MUST controlar el ritmo de
+  aparición de fichas de forma completamente automática mediante un temporizador (una ficha
+  nueva cada cierto intervalo fijo de tiempo), sin depender de que una persona cante las fichas
+  manualmente como en la versión física del juego.
+- **FR-015**: El sistema MUST persistir el saldo de créditos de cada jugador entre partidas
+  dentro de la misma sesión de uso.
+- **FR-016**: Al finalizar una partida (por victoria de uno o más jugadores, o por agotarse la
+  bolsa de fichas sin ganador), el sistema MUST permitir iniciar una nueva partida en la misma
+  sala pública, con una nueva bolsa de fichas completa y la posibilidad de que los jugadores
+  vuelvan a seleccionar cartones con sus créditos restantes.
+- **FR-017**: El sistema MUST esperar una acción explícita de algún jugador ("Comenzar sorteo")
+  antes de iniciar el sorteo — seleccionar un cartón por sí solo NO MUST arrancar el sorteo
+  automáticamente. La acción solo está disponible cuando al menos un jugador de la sala tiene al
+  menos un cartón seleccionado.
+- **FR-018**: Entre la acción de "Comenzar sorteo" y el primer sorteo real de una ficha, el
+  sistema MUST mostrar una cuenta regresiva (3, 2, 1) sincronizada para todos los jugadores de la
+  sala, dándoles tiempo a prepararse antes de que empiecen a salir fichas.
+- **FR-019**: Cuando el jugador local sea uno de los ganadores de la partida, el sistema MUST
+  mostrar una animación de celebración claramente distinguible del caso "no ganaste"/"sin
+  ganador", además del anuncio textual.
+
+### Key Entities
+
+- **Jugador**: Persona que participa en una partida. Atributos clave: identificador, saldo de
+  créditos disponibles, modo de marcado activo (manual/automático), cartones seleccionados en la
+  partida actual.
+- **Cartón**: Una de las 10 plantillas predefinidas de cuadrícula 4x4. Atributos clave:
+  identificador (1–10), disposición fija de 16 figuras, estado de marcado (qué posiciones están
+  marcadas) por jugador que lo esté usando.
+- **Figura/Ficha**: Elemento base del juego (animal, objeto, herramienta, planta, deporte, u
+  otro ícono típico venezolano). Atributos clave: identificador, nombre, categoría, representación
+  visual.
+- **Partida**: Una instancia de juego en curso. Atributos clave: identificador, estado (en
+  espera / en curso / finalizada), lista de jugadores participantes, secuencia de fichas ya
+  cantadas, ficha actual, ganador(es) cuando finaliza.
+- **Bolsa de Fichas**: Conjunto de figuras disponibles para sortear dentro de una partida
+  específica, del cual se van retirando fichas sin repetición a medida que se cantan.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: Un jugador nuevo puede seleccionar sus cartones y unirse a una partida en curso o
+  nueva en menos de 1 minuto desde que abre la aplicación.
+- **SC-002**: El 100% de las fichas mostradas en la mesa superior aparecen sincronizadas para
+  todos los jugadores de una misma partida con una diferencia perceptible menor a 1 segundo
+  entre ellos.
+- **SC-003**: En modo automático, el 100% de las figuras cantadas que están presentes en los
+  cartones de un jugador quedan marcadas sin ninguna acción manual de su parte.
+- **SC-004**: El sistema detecta y anuncia correctamente al ganador en el 100% de las partidas en
+  las que se completa el patrón de victoria, sin falsos positivos ni negativos.
+- **SC-005**: Un jugador puede identificar cuántos créditos le quedan y cuántos cartones puede
+  seleccionar con ellos en todo momento, sin necesidad de cálculos adicionales de su parte.
+
+## Assumptions
+
+- El "cantador" tradicional (la persona que mete la mano en la bolsa) se reemplaza por completo
+  por el sistema, que sortea y muestra las fichas automáticamente; no existe un rol de jugador
+  humano que cante las fichas para los demás.
+- Los 10 cartones predefinidos son plantillas compartidas: distintos jugadores pueden elegir y
+  usar simultáneamente el mismo cartón (ej. el "Cartón #3") en la misma partida sin exclusividad
+  entre ellos, ya que representan una disposición fija de figuras y no un recurso único.
+- Un cartón seleccionado y pagado con crédito pertenece al jugador únicamente durante esa
+  partida; no hay evidencia en la descripción de que los cartones se conserven como propiedad
+  permanente entre partidas distintas.
+- La compra de créditos adicionales y el otorgamiento de créditos por victoria quedan **fuera de
+  alcance** de esta primera versión; solo se implementa el saldo inicial fijo de 2 créditos por
+  jugador, tal como se indicó explícitamente.
+- No se especificó un límite máximo de jugadores por partida; se asume que el sistema debe
+  soportar al menos un pequeño grupo (orden de 2 a 10 jugadores) de forma simultánea para la
+  primera versión, sin límite estricto definido en esta especificación.
+- No se especificó un sistema de cuentas/autenticación persistente; se asume que el saldo de
+  créditos y los cartones seleccionados solo necesitan persistir durante la sesión de uso actual
+  del jugador, no entre visitas futuras (fuera de alcance para esta versión).
+- El intervalo exacto del temporizador de sorteo (cada cuántos segundos sale una ficha nueva) no
+  fue especificado; se asume un valor fijo razonable (del orden de 3 a 5 segundos) que permita a
+  los jugadores marcar sus cartones a tiempo, ajustable en configuración durante el diseño.
+- Al haber una única sala pública por partida (sin salas privadas), se asume que todos los
+  jugadores conectados durante la ventana de selección de cartones participan de la misma
+  partida; no hay límite estricto de jugadores simultáneos definido para esta versión.

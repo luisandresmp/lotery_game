@@ -1,0 +1,331 @@
+"use client";
+
+import { useCallback, useEffect, useReducer, useRef } from "react";
+
+import AnuncioGanador from "@/components/loteria/AnuncioGanador";
+import Carton from "@/components/loteria/Carton";
+import CuentaRegresiva from "@/components/loteria/CuentaRegresiva";
+import MesaSuperior from "@/components/loteria/MesaSuperior";
+import ModoSwitch from "@/components/loteria/ModoSwitch";
+import SelectorDeCartones from "@/components/loteria/SelectorDeCartones";
+import type { CartonEnJuego, Ganador, Modo, PartidaEstado } from "@/lib/game/types";
+
+const PLAYER_ID_KEY = "loteria-player-id";
+
+interface EstadoUI {
+  playerId: string | null;
+  creditos: number;
+  cartones: CartonEnJuego[];
+  figurasCantadas: string[];
+  partidaEstado: PartidaEstado;
+  modo: Modo;
+  ganadores: Ganador[] | null;
+  cuentaRegresiva: number | null;
+  error: string | null;
+}
+
+type Accion =
+  | { type: "set_player_id"; playerId: string }
+  | {
+      type: "estado_inicial";
+      payload: {
+        creditos: number;
+        cartones: CartonEnJuego[];
+        figurasCantadas: string[];
+        partidaEstado: PartidaEstado;
+        modo: Modo;
+        ganadores: Ganador[];
+      };
+    }
+  | { type: "ficha_cantada"; payload: { figuraId: string; totalCantadas: number } }
+  | { type: "marca_actualizada"; payload: { cartonId: number; celda: number; marcada: boolean } }
+  | { type: "partida_estado"; payload: { estado: PartidaEstado } }
+  | { type: "partida_finalizada"; payload: { ganadores: Ganador[] } }
+  | { type: "cuenta_regresiva"; payload: { segundos: number } }
+  | { type: "cartones_actualizados"; payload: { creditos: number; cartonesSeleccionados: number[] } }
+  | { type: "modo_local"; modo: Modo }
+  | { type: "error"; mensaje: string }
+  | { type: "clear_error" };
+
+const estadoInicial: EstadoUI = {
+  playerId: null,
+  creditos: 0,
+  cartones: [],
+  figurasCantadas: [],
+  partidaEstado: "espera",
+  modo: "manual",
+  ganadores: null,
+  cuentaRegresiva: null,
+  error: null,
+};
+
+function reducer(estado: EstadoUI, accion: Accion): EstadoUI {
+  switch (accion.type) {
+    case "set_player_id":
+      return { ...estado, playerId: accion.playerId };
+    case "estado_inicial":
+      return {
+        ...estado,
+        creditos: accion.payload.creditos,
+        cartones: accion.payload.cartones,
+        figurasCantadas: accion.payload.figurasCantadas,
+        partidaEstado: accion.payload.partidaEstado,
+        modo: accion.payload.modo,
+        ganadores: accion.payload.partidaEstado === "finalizada" ? accion.payload.ganadores : null,
+      };
+    case "ficha_cantada":
+      return { ...estado, figurasCantadas: [...estado.figurasCantadas, accion.payload.figuraId] };
+    case "marca_actualizada":
+      return {
+        ...estado,
+        cartones: estado.cartones.map((carton) =>
+          carton.cartonId === accion.payload.cartonId
+            ? {
+                ...carton,
+                marcas: carton.marcas.map((marcada, celda) =>
+                  celda === accion.payload.celda ? accion.payload.marcada : marcada
+                ),
+              }
+            : carton
+        ),
+      };
+    case "partida_estado":
+      return {
+        ...estado,
+        partidaEstado: accion.payload.estado,
+        ganadores: accion.payload.estado === "espera" ? null : estado.ganadores,
+        cartones: accion.payload.estado === "espera" ? [] : estado.cartones,
+        figurasCantadas: accion.payload.estado === "espera" ? [] : estado.figurasCantadas,
+        cuentaRegresiva: null,
+      };
+    case "partida_finalizada":
+      return {
+        ...estado,
+        partidaEstado: "finalizada",
+        ganadores: accion.payload.ganadores,
+        cuentaRegresiva: null,
+      };
+    case "cuenta_regresiva":
+      return { ...estado, cuentaRegresiva: accion.payload.segundos };
+    case "cartones_actualizados":
+      return {
+        ...estado,
+        creditos: accion.payload.creditos,
+        cartones: accion.payload.cartonesSeleccionados.map(
+          (cartonId) =>
+            estado.cartones.find((c) => c.cartonId === cartonId) ?? {
+              cartonId,
+              marcas: Array.from({ length: 16 }, () => false),
+            }
+        ),
+      };
+    case "modo_local":
+      return { ...estado, modo: accion.modo };
+    case "error":
+      return { ...estado, error: accion.mensaje };
+    case "clear_error":
+      return { ...estado, error: null };
+    default:
+      return estado;
+  }
+}
+
+function obtenerPlayerId(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.sessionStorage.getItem(PLAYER_ID_KEY);
+}
+
+function guardarPlayerId(playerId: string): void {
+  window.sessionStorage.setItem(PLAYER_ID_KEY, playerId);
+}
+
+export default function Home() {
+  const [estado, dispatch] = useReducer(reducer, estadoInicial);
+  const playerIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelado = false;
+
+    async function iniciar() {
+      const playerIdGuardado = obtenerPlayerId();
+      const respuesta = await fetch("/api/game/join", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ playerId: playerIdGuardado }),
+      });
+      const datos = await respuesta.json();
+      if (cancelado) return;
+
+      guardarPlayerId(datos.playerId);
+      playerIdRef.current = datos.playerId;
+      dispatch({ type: "set_player_id", playerId: datos.playerId });
+
+      const stream = new EventSource(`/api/game/stream?playerId=${datos.playerId}`);
+      stream.addEventListener("estado_inicial", (evento) => {
+        dispatch({ type: "estado_inicial", payload: JSON.parse((evento as MessageEvent).data) });
+      });
+      stream.addEventListener("ficha_cantada", (evento) => {
+        dispatch({ type: "ficha_cantada", payload: JSON.parse((evento as MessageEvent).data) });
+      });
+      stream.addEventListener("marca_actualizada", (evento) => {
+        dispatch({
+          type: "marca_actualizada",
+          payload: JSON.parse((evento as MessageEvent).data),
+        });
+      });
+      stream.addEventListener("partida_estado", (evento) => {
+        dispatch({ type: "partida_estado", payload: JSON.parse((evento as MessageEvent).data) });
+      });
+      stream.addEventListener("partida_finalizada", (evento) => {
+        dispatch({
+          type: "partida_finalizada",
+          payload: JSON.parse((evento as MessageEvent).data),
+        });
+      });
+      stream.addEventListener("cuenta_regresiva", (evento) => {
+        dispatch({
+          type: "cuenta_regresiva",
+          payload: JSON.parse((evento as MessageEvent).data),
+        });
+      });
+
+      return () => stream.close();
+    }
+
+    const limpiarPromesa = iniciar();
+    return () => {
+      cancelado = true;
+      limpiarPromesa.then((limpiar) => limpiar?.());
+    };
+  }, []);
+
+  const seleccionarCarton = useCallback(
+    async (cartonId: number) => {
+      const playerId = playerIdRef.current;
+      if (!playerId) return;
+      const yaSeleccionado = estado.cartones.some((c) => c.cartonId === cartonId);
+      const respuesta = await fetch("/api/game/select-cards", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          playerId,
+          cartonId,
+          accion: yaSeleccionado ? "deseleccionar" : "seleccionar",
+        }),
+      });
+      const datos = await respuesta.json();
+      if (!respuesta.ok) {
+        dispatch({ type: "error", mensaje: `No se pudo seleccionar el cartón: ${datos.error}` });
+        return;
+      }
+      dispatch({ type: "cartones_actualizados", payload: datos });
+    },
+    [estado.cartones]
+  );
+
+  const comenzarSorteo = useCallback(async () => {
+    const respuesta = await fetch("/api/game/start", { method: "POST" });
+    if (!respuesta.ok) {
+      const datos = await respuesta.json();
+      dispatch({ type: "error", mensaje: `No se pudo comenzar: ${datos.error}` });
+    }
+  }, []);
+
+  const marcar = useCallback(async (cartonId: number, celda: number) => {
+    const playerId = playerIdRef.current;
+    if (!playerId) return;
+    const respuesta = await fetch("/api/game/mark", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playerId, cartonId, celda }),
+    });
+    if (!respuesta.ok) {
+      const datos = await respuesta.json();
+      dispatch({ type: "error", mensaje: `No se pudo marcar: ${datos.error}` });
+    }
+  }, []);
+
+  const cambiarModo = useCallback(async (modo: Modo) => {
+    const playerId = playerIdRef.current;
+    if (!playerId) return;
+    dispatch({ type: "modo_local", modo });
+    const respuesta = await fetch("/api/game/mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playerId, modo }),
+    });
+    if (!respuesta.ok) {
+      dispatch({ type: "error", mensaje: "No se pudo cambiar el modo" });
+    }
+  }, []);
+
+  const jugarDeNuevo = useCallback(async () => {
+    const playerId = playerIdRef.current;
+    if (!playerId) return;
+    const respuesta = await fetch("/api/game/restart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playerId }),
+    });
+    if (!respuesta.ok) {
+      const datos = await respuesta.json();
+      dispatch({ type: "error", mensaje: `No se pudo reiniciar: ${datos.error}` });
+    }
+  }, []);
+
+  return (
+    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-6">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-bold">Lotería de Animalitos</h1>
+        <p aria-live="polite" className="rounded-md bg-slate-100 px-3 py-1 font-medium">
+          Créditos: {estado.creditos}
+        </p>
+      </header>
+
+      {estado.error && (
+        <p role="alert" aria-live="polite" className="rounded-md bg-red-100 p-2 text-red-800">
+          {estado.error}
+        </p>
+      )}
+
+      <MesaSuperior figurasCantadas={estado.figurasCantadas} />
+
+      {estado.partidaEstado === "espera" && (
+        <>
+          <SelectorDeCartones
+            creditos={estado.creditos}
+            cartonesSeleccionados={estado.cartones.map((c) => c.cartonId)}
+            onSeleccionar={seleccionarCarton}
+          />
+          {estado.cartones.length > 0 && (
+            <button
+              type="button"
+              onClick={comenzarSorteo}
+              className="self-start rounded-md bg-green-600 px-5 py-2 font-semibold text-white hover:bg-green-700"
+            >
+              Comenzar sorteo
+            </button>
+          )}
+        </>
+      )}
+
+      <ModoSwitch modo={estado.modo} onCambiar={cambiarModo} />
+
+      <div className="flex flex-wrap gap-6">
+        {estado.cartones.map((cartonEnJuego) => (
+          <Carton key={cartonEnJuego.cartonId} cartonEnJuego={cartonEnJuego} onMarcar={marcar} />
+        ))}
+      </div>
+
+      {estado.partidaEstado === "finalizada" && estado.ganadores && (
+        <AnuncioGanador
+          ganadores={estado.ganadores}
+          playerId={estado.playerId}
+          onJugarDeNuevo={jugarDeNuevo}
+        />
+      )}
+
+      {estado.cuentaRegresiva !== null && <CuentaRegresiva segundos={estado.cuentaRegresiva} />}
+    </main>
+  );
+}

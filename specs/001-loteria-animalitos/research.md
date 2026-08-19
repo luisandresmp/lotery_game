@@ -1,0 +1,107 @@
+# Research: Lotería de Animalitos Multijugador
+
+## Decisión 1: Mecanismo de sincronización en tiempo real
+
+**Decision**: Server-Sent Events (SSE) mediante un Route Handler de Next.js (`app/api/game/stream/route.ts`)
+que devuelve un `ReadableStream`, consumido en el cliente con el `EventSource` nativo del navegador.
+
+**Rationale**: Solo se necesita comunicación en un sentido servidor→cliente de alta frecuencia
+(fichas cantadas, marcas automáticas, fin de partida); las acciones del jugador (seleccionar
+cartón, marcar, cambiar modo) son eventos poco frecuentes que encajan bien en peticiones POST
+normales. SSE resuelve exactamente ese patrón sin añadir dependencias ni un servidor custom,
+cumpliendo el Principio I (Simplicidad) de la constitución. `EventSource` reconecta
+automáticamente si se corta la conexión, lo que ayuda directamente con el edge case de
+jugador desconectado (spec, Edge Cases).
+
+**Alternatives considered**:
+- **Socket.io**: comunicación bidireccional robusta, pero exige un servidor Node custom (no
+  encaja de forma nativa con Route Handlers de Next.js) y una dependencia adicional pesada para
+  un caso de uso que no necesita mensajes cliente→servidor de baja latencia.
+- **Pusher / Ably**: resolverían la sincronización sin servidor propio, pero introducen una
+  dependencia de un servicio externo de pago/cuenta, contrario al alcance hobby y a "sin
+  dependencias externas no justificadas" del Principio I.
+- **Supabase Realtime**: implicaría adoptar todo un backend (DB + auth + realtime) para una
+  necesidad que es solo difusión de eventos; sobre-ingeniería para el alcance actual.
+- **Polling por intervalos** (`setInterval` + `fetch`): la opción más simple de todas, pero para
+  cumplir SC-002 (diferencia <1s entre jugadores) requeriría un polling muy frecuente,
+  generando más carga de red que un stream SSE persistente.
+
+## Decisión 2: Almacenamiento del estado de partida
+
+**Decision**: Estado en memoria del proceso Node, anclado a `globalThis` (no solo a una variable
+de módulo) en `lib/game/state.ts` y `lib/game/broadcast.ts`, sin base de datos.
+
+**Nota de implementación**: una variable `let partida` a nivel de módulo no basta — en
+`next dev`, cada Route Handler puede recompilarse como una instancia de módulo separada
+(compilación on-demand / HMR), por lo que dos rutas distintas (`/join` y `/select-cards`, por
+ejemplo) pueden terminar viendo copias independientes del "singleton" y perder de vista a los
+jugadores ya unidos. Anclar el objeto a `globalThis` (el mismo patrón recomendado para el
+cliente de Prisma en apps Next.js) garantiza una única instancia real por proceso,
+independientemente de cuántas veces se reevalúe el módulo.
+
+**Rationale**: La spec asume explícitamente que créditos y cartones seleccionados solo
+necesitan persistir durante la sesión de uso actual (spec.md, Assumptions), y que la compra y
+otorgamiento de créditos queda fuera de alcance de esta versión. No hay ningún requisito que
+exija sobrevivir a un reinicio del servidor. Añadir una base de datos sería complejidad no
+justificada por ningún requisito actual (Principio I).
+
+**Alternatives considered**:
+- **Redis**: permitiría compartir estado entre múltiples instancias del servidor, pero no hay
+  ningún requisito de escalado horizontal en esta versión; se descarta por YAGNI.
+- **Base de datos relacional/documental**: sería necesaria solo si se requiriera persistencia
+  de créditos entre sesiones o cuentas de usuario, lo cual está explícitamente fuera de alcance.
+
+## Decisión 3: Restricción de despliegue (proceso único)
+
+**Decision**: La aplicación debe ejecutarse como un único proceso Node.js persistente (por
+ejemplo `next start` en un solo contenedor/instancia), no en Edge Runtime ni en un despliegue
+serverless con múltiples instancias concurrentes.
+
+**Rationale**: Es la consecuencia directa de la Decisión 2. Si el estado vive en memoria de un
+proceso y una plataforma serverless enruta distintas peticiones a instancias distintas, cada
+instancia tendría su propia "sala" y los jugadores dejarían de ver el mismo sorteo — violando
+directamente FR-006 (sincronización) y FR-013 (sala pública única). Documentar esto como
+restricción explícita evita un bug de producción sorpresivo más adelante.
+
+**Alternatives considered**:
+- **Diseño stateless con store externo compartido** (Redis, etc.) para ser compatible con
+  serverless multi-instancia: es la solución "correcta" a largo plazo, pero añade
+  infraestructura no justificada por el alcance actual (hobby, sala única, pocos jugadores).
+  Queda documentado como posible evolución futura, no como parte de esta versión.
+
+## Decisión 4: Testing
+
+**Decision**: Vitest para pruebas unitarias de la lógica pura en `lib/game/` (barajado sin
+repetición en `sorteo.ts`, detección de patrón ganador en `victoria.ts`).
+
+**Rationale**: La constitución recomienda (sin exigir) tests para "lógica de juego no trivial
+(barajado, verificación de victoria)" — exactamente estas dos funciones. Al vivir en `lib/game/`
+sin dependencias de React, se pueden probar como funciones puras sin necesidad de un entorno de
+renderizado, manteniendo el setup de testing mínimo.
+
+**Alternatives considered**:
+- **Jest**: opción igualmente válida y muy extendida, pero Vitest tiene arranque más rápido y
+  configuración más simple sobre un proyecto TypeScript/ESM moderno como este, sin necesitar
+  transformadores adicionales.
+- **Sin tests**: viable dado que la constitución no los exige, pero se descarta porque el
+  barajado sin repetición y la detección de patrón ganador son exactamente el tipo de lógica
+  donde un bug es difícil de notar a simple vista y afecta directamente la integridad del juego
+  (SC-004: 0 falsos positivos/negativos en la detección de ganador).
+
+## Decisión 5: Identificación de jugador sin sistema de cuentas
+
+**Decision**: Cada navegador genera un identificador de cliente (UUID) al entrar por primera
+vez, guardado en `sessionStorage`, y lo envía en cada petición (`join`, `select-cards`, `mark`,
+`mode`) y al abrir la conexión SSE, para que el servidor asocie ese id con su saldo de créditos
+y cartones dentro del estado en memoria de la sala.
+
+**Rationale**: La spec asume explícitamente que no hay sistema de cuentas/autenticación
+persistente (spec.md, Assumptions). `sessionStorage` alcanza porque solo se necesita identificar
+al jugador durante su sesión de pestaña actual — no entre visitas futuras.
+
+**Alternatives considered**:
+- **Cookies de sesión + librería de auth** (NextAuth, etc.): resolvería lo mismo pero con mucha
+  más superficie (login, persistencia entre pestañas/dispositivos) no requerida por la spec;
+  se descarta por YAGNI.
+- **IP del request como identificador**: poco fiable (NAT compartido entre varios jugadores en
+  la misma red) y no distingue pestañas/dispositivos distintos del mismo jugador.

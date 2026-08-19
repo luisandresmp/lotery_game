@@ -1,0 +1,338 @@
+# Tasks: Lotería de Animalitos Multijugador
+
+**Input**: Design documents from `specs/001-loteria-animalitos/`
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/api.md, quickstart.md
+
+**Tests**: La constitución del proyecto recomienda (sin exigir) tests para la lógica de juego no
+trivial (barajado, verificación de victoria) — ver `research.md`, Decisión 4. Por eso este plan
+incluye tests unitarios acotados a `lib/game/sorteo.ts` y `lib/game/victoria.ts` (Vitest), y no
+exige tests de UI/integración para el resto de la feature.
+
+**Organization**: Las tareas están agrupadas por historia de usuario (US1/US2/US3, según
+`spec.md`) para poder implementar y probar cada una de forma independiente.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: Puede ejecutarse en paralelo (archivos distintos, sin dependencias pendientes)
+- **[Story]**: A qué historia de usuario pertenece (US1, US2, US3)
+- Cada tarea incluye la ruta de archivo exacta
+
+## Path Conventions
+
+Proyecto único Next.js (App Router). Rutas relativas a la raíz del repo, según `plan.md`:
+- Lógica de juego pura: `lib/game/`
+- Rutas API: `app/api/game/`
+- Componentes: `components/loteria/`
+- Tests: `tests/lib/game/`
+
+---
+
+## Phase 1: Setup (Shared Infrastructure)
+
+**Purpose**: Preparar el proyecto para la nueva feature y retirar el prototipo previo.
+
+- [X] T001 Crear la estructura de carpetas vacías `lib/game/`, `components/loteria/`,
+  `app/api/game/`, `tests/lib/game/` según `plan.md`
+- [X] T002 [P] Agregar `vitest` como devDependency en `package.json`, crear `vitest.config.ts` en
+  la raíz, y agregar el script `"test": "vitest run"` a `package.json` (ver research.md, Decisión 4)
+- [X] T003 [P] Eliminar `app/lotery.jsx` y quitar su import de `app/page.jsx` (será reemplazado
+  por completo, ver plan.md → Project Structure)
+
+**Checkpoint**: Proyecto listo para recibir la nueva lógica de juego.
+
+---
+
+## Phase 2: Foundational (Blocking Prerequisites)
+
+**Purpose**: Infraestructura de juego compartida por las 3 historias de usuario — sorteo
+automático, estado de partida en memoria, y el canal de tiempo real. Ninguna historia puede
+implementarse sin esto.
+
+**⚠️ CRITICAL**: No iniciar el Phase 3+ hasta completar esta fase.
+
+- [X] T004 [P] Definir los tipos `Figura`, `Carton`, `CartonEnJuego`, `Jugador`,
+  `BolsaDeFichas`, `Partida` en `lib/game/types.ts` según `data-model.md`
+- [X] T005 [P] Crear el catálogo fijo de figuras (animales, objetos, herramientas, plantas,
+  deportes y otros íconos típicos venezolanos, reutilizando el patrón de SVG inline de
+  `app/lotery.jsx` como referencia visual) en `lib/game/figuras.ts` — al menos 16 figuras
+  distintas (depende de T004)
+- [X] T006 [P] Crear el catálogo fijo de los 10 cartones (`lib/game/cartones.ts`), cada uno con
+  16 figuras sin repetición interna, tomadas del catálogo de `lib/game/figuras.ts` (depende de T005)
+- [X] T007 [US-shared] Implementar `lib/game/sorteo.ts`: función de barajado sin repetición del
+  catálogo de figuras y función que extrae la siguiente figura de la bolsa (depende de T005)
+- [X] T008 [US-shared] Implementar `lib/game/victoria.ts`: función que, dado un `CartonEnJuego` y
+  el set de figuras ya cantadas, determina si hay fila, columna o diagonal completa (patrón
+  resuelto en spec.md FR-011), evaluando **todos** los `CartonEnJuego` de **todos** los jugadores
+  en cada sorteo (no detenerse en el primer match) para poder reportar empates (depende de T004)
+- [X] T009 [P] Tests unitarios de `lib/game/sorteo.ts` en `tests/lib/game/sorteo.test.ts`:
+  verificar que nunca se repite una figura y que se agota toda la bolsa (depende de T007)
+- [X] T010 [P] Tests unitarios de `lib/game/victoria.ts` en `tests/lib/game/victoria.test.ts`:
+  casos de fila/columna/diagonal ganadora, cartón sin patrón completo, **y un caso de empate**
+  (dos `CartonEnJuego` distintos completan su patrón con el mismo set de figuras cantadas → ambos
+  deben reportarse como ganadores) (depende de T008)
+- [X] T011 Implementar el singleton de estado de la sala pública en `lib/game/state.ts`:
+  - Alta de jugador con 2 créditos (FR-003); los créditos de un `Jugador` MUST persistir sin
+    resetearse a través de reinicios de partida (FR-015) — nunca se recrea el `Jugador`, solo se
+    vacía su lista de cartones al volver a `espera`.
+  - Selección/deselección de cartones con validación de créditos (FR-004)
+  - Transición `espera → en_curso` al primer cartón seleccionado por cualquier jugador
+  - Temporizador de sorteo automático (FR-014, `intervaloSorteoMs` por defecto ~4000ms) que usa
+    `sorteo.ts` y `victoria.ts` en cada tick
+  - Transición `en_curso → finalizada` por **dos** caminos distintos, ambos MUST implementarse:
+    (a) algún `CartonEnJuego` completa un patrón → `finalizada` con `ganadores` (uno o más, ver
+    T008/T010), deteniendo el temporizador (FR-012); (b) `bolsa.figurasRestantes` se agota sin que
+    nadie gane → `finalizada` con `ganadores: []` (Edge Cases, spec.md)
+  - Transición `finalizada → espera` (FR-016) **solo** cuando se invoca explícitamente (ver T017);
+    nunca de forma automática por temporizador
+  (depende de T004, T006, T007, T008)
+- [X] T012 Implementar el mecanismo de difusión en tiempo real en `lib/game/broadcast.ts`: un
+  registro de conexiones SSE activas por `playerId`, con soporte para (a) difundir un evento a
+  **todos** los jugadores de la sala (`ficha_cantada`, `partida_estado`, `partida_finalizada`) y
+  (b) enviar un evento a **un solo** jugador (`marca_actualizada`, `estado_inicial`), acorde a
+  `contracts/api.md`; expone también funciones `registrarConexion(playerId)` /
+  `liberarConexion(playerId)` que la ruta `stream` usa para mantener `Jugador.conectado`
+  actualizado (ver T016) (depende de T011)
+
+**Checkpoint**: La lógica de juego y el canal de tiempo real existen y están probados; las
+historias de usuario ahora solo necesitan exponerlos vía API/UI.
+
+---
+
+## Phase 3: User Story 1 - Jugar una partida en modo manual (Priority: P1) 🎯 MVP
+
+**Goal**: Un jugador entra a la sala, selecciona cartones con sus créditos, ve la mesa superior
+en vivo, marca manualmente las figuras cantadas en sus cartones, el sistema detecta la victoria,
+y puede iniciar otra partida al terminar.
+
+**Independent Test**: Con un solo navegador, unirse a la partida, seleccionar 1 cartón, esperar a
+que salgan fichas, marcarlas a mano, comprobar que se declara ganador al completar fila, columna
+o diagonal, y pulsar "Jugar de nuevo" para confirmar que se puede volver a jugar (ver
+quickstart.md).
+
+### Implementation for User Story 1
+
+- [X] T013 [P] [US1] Implementar `POST /api/game/join` en `app/api/game/join/route.ts` (alta o
+  recuperación de jugador vía `lib/game/state.ts`) según `contracts/api.md`
+- [X] T014 [P] [US1] Implementar `POST /api/game/select-cards` en
+  `app/api/game/select-cards/route.ts` (409 `creditos_insuficientes` si corresponde)
+- [X] T015 [P] [US1] Implementar `POST /api/game/mark` en `app/api/game/mark/route.ts` (409
+  `figura_no_cantada` si la figura aún no salió, FR-008)
+- [X] T016 [US1] Implementar `GET /api/game/stream` (SSE) en `app/api/game/stream/route.ts`:
+  registra la conexión en `lib/game/broadcast.ts` (marcando `Jugador.conectado = true`), envía
+  `estado_inicial` al conectar, reenvía los eventos del jugador mientras la conexión esté abierta,
+  y marca `Jugador.conectado = false` cuando la conexión se cierra (depende de T012, T013)
+- [X] T017 [P] [US1] Implementar `POST /api/game/restart` en `app/api/game/restart/route.ts`:
+  dispara la transición `finalizada → espera` en `lib/game/state.ts` (FR-016); responde 409
+  `partida_no_finalizada` si la partida no está en `finalizada` (depende de T011)
+- [X] T018 [P] [US1] Crear `components/loteria/MesaSuperior.tsx`: lista de fichas cantadas con
+  ícono + `aria-label` por figura (Principio II de la constitución)
+- [X] T019 [P] [US1] Crear `components/loteria/SelectorDeCartones.tsx`: muestra los 10 cartones,
+  deshabilita los que no alcanzan los créditos restantes, botones operables por teclado
+- [X] T020 [US1] Crear `components/loteria/Carton.tsx`: cuadrícula 4x4 con cada celda como
+  `<button aria-label={figura.nombre}>`, marca manual al hacer clic llamando a
+  `POST /api/game/mark`, indicador de "marcada" no dependiente solo del color; envolver el
+  componente en `React.memo` (justificación de rendimiento del Constitution Check en plan.md,
+  Principio III) para evitar re-render de cartones no afectados por cada ficha cantada (depende
+  de T015)
+- [X] T021 [P] [US1] Crear `components/loteria/AnuncioGanador.tsx`: overlay accesible
+  (`role="alert"`) que anuncia ganador(es) o "sin ganador" al finalizar la partida, con un botón
+  "Jugar de nuevo" que invoca `POST /api/game/restart` (FR-016)
+- [X] T022 [US1] Reescribir `app/page.tsx`: generar/recuperar `playerId` en `sessionStorage`,
+  llamar `join`, abrir `EventSource` a `/api/game/stream`, mantener el estado del jugador con
+  `useReducer` a partir de los eventos SSE, y renderizar `MesaSuperior` + un contador de créditos
+  restantes **visible en todo momento** (no solo dentro de `SelectorDeCartones`, para cumplir
+  SC-005 también durante `en_curso`) + `SelectorDeCartones` + `Carton` por cada cartón
+  seleccionado + `AnuncioGanador` (depende de T013, T016, T017, T018, T019, T020, T021)
+- [X] T023 [US1] Manejar en el cliente los errores 409 de `select-cards`, `mark` y `restart` con
+  mensajes visibles y accesibles (ej. `aria-live="polite"`) en `app/page.tsx`
+
+**Checkpoint**: User Story 1 completamente funcional y probable de forma independiente (incluso
+con un solo jugador), incluyendo poder jugar una segunda partida.
+
+---
+
+## Phase 4: User Story 2 - Alternar entre marcado manual y automático (Priority: P2)
+
+**Goal**: El jugador puede activar un switch para que sus cartones se marquen solos cuando salga
+una figura que tengan, y desactivarlo para volver al marcado manual.
+
+**Independent Test**: Con una partida en curso (US1 ya funcionando), activar el switch y verificar
+que el 100% de las figuras cantadas presentes en sus cartones se marcan sin clic (SC-003);
+desactivarlo y verificar que vuelve a requerir clic (ver quickstart.md).
+
+### Implementation for User Story 2
+
+- [X] T024 [P] [US2] Implementar `POST /api/game/mode` en `app/api/game/mode/route.ts` (persiste
+  el modo del jugador en `lib/game/state.ts`)
+- [X] T025 [US2] En `lib/game/state.ts`: al cantarse una figura, si el modo del jugador es
+  `"automatico"`, marcar automáticamente las celdas coincidentes de sus `CartonEnJuego` y emitir
+  `marca_actualizada` igual que en el marcado manual (depende de T011, T012, T024)
+- [X] T026 [P] [US2] Crear `components/loteria/ModoSwitch.tsx`: toggle accesible
+  (`role="switch"`, `aria-checked`) entre modo manual y automático
+- [X] T027 [US2] Integrar `ModoSwitch` en `app/page.tsx`, llamando a `POST /api/game/mode` al
+  cambiar y reflejando el modo recibido en `estado_inicial`/eventos posteriores (depende de T022,
+  T024, T026)
+
+**Checkpoint**: User Stories 1 y 2 funcionan juntas de forma independiente.
+
+---
+
+## Phase 5: User Story 3 - Partida multijugador sincronizada (Priority: P3)
+
+**Goal**: Varios jugadores comparten la misma mesa superior en tiempo real, cada uno ve solo sus
+propios cartones, y la partida termina para todos cuando alguien gana.
+
+**Independent Test**: Abrir la misma URL en dos pestañas/dispositivos distintos y seguir el
+checklist de verificación manual de `quickstart.md` (sincronización <1s, aislamiento de cartones,
+modo automático, reinicio de partida, anuncio de fin a ambos).
+
+### Implementation for User Story 3
+
+- [X] T028 [US3] Revisar `lib/game/broadcast.ts` y las rutas API para confirmar que
+  `ficha_cantada`, `partida_estado` y `partida_finalizada` se difunden a **todos** los jugadores
+  de la sala, mientras que `marca_actualizada` y `estado_inicial` solo llegan al jugador dueño de
+  esas marcas (FR-006, FR-007) — ajustar si algún evento quedó mal dirigido (depende de T012,
+  T016, T025)
+- [X] T029 [US3] Verificar en `app/page.tsx` que el estado local del jugador (`useReducer`) nunca
+  almacena ni renderiza cartones o marcas de otro `playerId` — ni siquiera transitoriamente — y
+  que la reconexión de `EventSource` reconstruye el estado completo a partir de `estado_inicial`
+  (depende de T022)
+- [X] T030 [US3] Ejecutar manualmente el checklist de verificación multijugador de
+  `quickstart.md` con dos sesiones simultáneas (incluyendo el reinicio de partida y el modo
+  automático) y documentar el resultado (sin código nuevo; valida el trabajo de T011–T029).
+  Ejecutado contra un servidor real (`next start`) con dos jugadores vía curl/SSE: ambos
+  recibieron la misma secuencia de fichas cantadas en simultáneo, `mark` con figura no cantada
+  devolvió 409, seleccionar cartón sin créditos devolvió 409, el modo automático marcó solo
+  las coincidencias, se detectó la victoria y `restart` fue rechazado en `en_curso` y aceptado
+  en `finalizada`, conservando los créditos del jugador (FR-015). No se probó el caso de empate
+  en vivo (queda cubierto por el test unitario de T010).
+
+**Checkpoint**: Las 3 historias de usuario funcionan juntas — la feature está completa para v1.
+
+---
+
+## Phase 6: Polish & Cross-Cutting Concerns
+
+**Purpose**: Mejoras que afectan a toda la feature, no a una historia en particular.
+
+- [X] T031 [P] Pasar `npx next lint` sobre todos los archivos nuevos/modificados y corregir
+  hallazgos (Constitución: Stack Tecnológico y Restricciones)
+- [X] T032 [P] Revisar responsive de `app/page.tsx` en viewport móvil (apilar mesa superior y
+  cartones sin scroll horizontal, Principio II)
+- [X] T033 Ejecutar `vitest run` y confirmar que `sorteo.test.ts` y `victoria.test.ts` (incluido
+  el caso de empate) pasan
+
+---
+
+## Phase 7: Feedback post-MVP — inicio manual, cuenta regresiva y animación de victoria
+
+**Purpose**: Ajustes pedidos tras probar el MVP: el sorteo arrancaba automáticamente al
+seleccionar el primer cartón y salía "demasiado rápido". Se agrega un paso explícito de inicio
+con cuenta regresiva, y una animación al ganar (FR-017, FR-018, FR-019 en spec.md).
+
+- [X] T034 En `lib/game/state.ts`: quitar el auto-inicio dentro de `seleccionarCarton`; agregar
+  `iniciarSorteo()` que valida `estado === "espera"` y ≥1 cartón seleccionado en la sala, y una
+  bandera `cuentaRegresivaActiva` para evitar cuentas regresivas superpuestas
+- [X] T035 En `lib/game/state.ts`: `emitirCuentaRegresiva()` — emite `cuenta_regresiva` con
+  `segundos: 3, 2, 1` (uno por segundo vía `setTimeout`) y solo entonces llama a la transición
+  real a `en_curso` (antes `iniciarPartida()`, ahora disparada al final de la cuenta)
+- [X] T036 [P] Implementar `POST /api/game/start` en `app/api/game/start/route.ts`
+- [X] T037 [P] Crear `components/loteria/CuentaRegresiva.tsx`: overlay accesible
+  (`role="alert"`, `aria-live="assertive"`) con el número grande y una animación de pulso
+  (`animate-countdown-pulse`, agregada a `tailwind.config.ts`)
+- [X] T038 En `app/page.tsx`: escuchar el evento SSE `cuenta_regresiva`, mostrar
+  `CuentaRegresiva` mientras `partidaEstado === "espera"` y ya se pidió iniciar, y agregar el
+  botón "Comenzar sorteo" (visible solo si el jugador local ya tiene ≥1 cartón seleccionado)
+- [X] T039 [P] En `components/loteria/AnuncioGanador.tsx`: animación de celebración
+  (`animate-pop-in` en la tarjeta + emojis con `animate-confetti-fall`) solo cuando el jugador
+  local está entre los ganadores (FR-019); sin animación en el caso "no ganaste"/"sin ganador"
+- [X] T040 Verificar manualmente contra `next dev` (no solo `next start`) que el flujo completo
+  funciona: `join` → `select-cards` → estado se mantiene en `espera` → `POST /api/game/start` →
+  `cuenta_regresiva` 3,2,1 → `partida_estado: en_curso`. Esto también sirvió para detectar y
+  corregir un bug real de entorno (ver Notes)
+
+**Checkpoint**: El sorteo ya no arranca solo; hay tiempo de preparación visible y victoria con
+más impacto visual.
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Setup (Phase 1)**: sin dependencias — puede iniciar de inmediato
+- **Foundational (Phase 2)**: depende de Setup — bloquea las 3 historias de usuario
+- **User Story 1 (Phase 3)**: depende de Foundational
+- **User Story 2 (Phase 4)**: depende de Foundational y de las rutas/componentes de US1 (agrega
+  el switch sobre la UI ya creada en T022)
+- **User Story 3 (Phase 5)**: depende de Foundational y de US1/US2 ya implementadas, porque
+  verifica el comportamiento multijugador de la infraestructura que ambas usan
+- **Polish (Phase 6)**: depende de que las historias que se quieran entregar estén completas
+
+### Parallel Opportunities
+
+- T002 y T003 en paralelo (Setup)
+- T004, T005 en paralelo; T006 después de T005 (Foundational)
+- T009 y T010 en paralelo entre sí, cada uno tras su implementación correspondiente
+- T013, T014, T015, T017 en paralelo (archivos de ruta distintos); T016 después de T013
+- T018, T019, T021 en paralelo; T020 puede avanzar en paralelo pero su integración con `mark`
+  depende de T015
+- T031 y T032 en paralelo (Polish)
+
+---
+
+## Parallel Example: User Story 1
+
+```bash
+# Rutas API de US1 en paralelo (archivos distintos, sin dependencias entre sí):
+Task: "Implementar POST /api/game/join en app/api/game/join/route.ts"
+Task: "Implementar POST /api/game/select-cards en app/api/game/select-cards/route.ts"
+Task: "Implementar POST /api/game/mark en app/api/game/mark/route.ts"
+Task: "Implementar POST /api/game/restart en app/api/game/restart/route.ts"
+
+# Componentes de UI de US1 en paralelo:
+Task: "Crear components/loteria/MesaSuperior.tsx"
+Task: "Crear components/loteria/SelectorDeCartones.tsx"
+Task: "Crear components/loteria/AnuncioGanador.tsx"
+```
+
+---
+
+## Implementation Strategy
+
+### MVP First (User Story 1 Only)
+
+1. Completar Phase 1: Setup
+2. Completar Phase 2: Foundational (crítico — bloquea todas las historias)
+3. Completar Phase 3: User Story 1
+4. **Detenerse y validar**: probar User Story 1 de forma independiente (un solo jugador,
+   incluyendo reiniciar una partida)
+5. Con esto ya hay un juego de lotería jugable de punta a punta, aunque sea con un solo jugador
+   manual — es el MVP real de esta feature.
+
+### Incremental Delivery
+
+1. Setup + Foundational → base lista
+2. + User Story 1 → probar independientemente → demo (MVP)
+3. + User Story 2 → probar independientemente → demo (switch manual/automático)
+4. + User Story 3 → validar con dos sesiones → demo (multijugador real)
+5. Cada historia agrega valor sin romper la anterior
+
+---
+
+## Notes
+
+- [P] = archivos distintos, sin dependencias pendientes entre sí
+- [US1]/[US2]/[US3] = trazabilidad directa a las historias de usuario de `spec.md`
+- `lib/game/state.ts` y `lib/game/broadcast.ts` (Foundational) son los archivos que se tocan desde
+  más de una historia de usuario (T011/T012 se crean en Foundational; T017 y T025 los extienden en
+  US1/US2; T028 los verifica en US3) — evitar tocarlos en paralelo con otras tareas que también
+  los modifiquen
+- Commitear después de cada tarea o grupo lógico de tareas
+- Detenerse en cada checkpoint para validar la historia de forma independiente antes de seguir
+- **Bug de entorno encontrado y corregido durante T040**: en `next dev`, cada Route Handler puede
+  compilarse como una instancia de módulo separada, así que una variable `let` a nivel de módulo
+  en `lib/game/state.ts`/`broadcast.ts` no era un singleton real entre rutas distintas (p. ej.
+  `/join` y `/select-cards` veían copias diferentes de `partida`). Se corrigió anclando ese
+  estado a `globalThis` (ver research.md, Decisión 2). Si se toca ese patrón en el futuro, probar
+  siempre contra `next dev`, no solo `next start` — el bug no se manifestaba en producción.
