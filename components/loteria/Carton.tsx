@@ -19,8 +19,13 @@ function Carton({
   if (!cartonBase) return null;
 
   return (
-    <section aria-label={`Cartón ${cartonEnJuego.cartonId}`} className="w-fit">
-      <h3 className="text-sm font-semibold text-slate-500">Cartón {cartonEnJuego.cartonId}</h3>
+    <section
+      aria-label={`Cartón ${cartonEnJuego.cartonId}`}
+      className="w-fit rounded-lg border-4 border-wood-dark bg-wood p-2 shadow-md"
+    >
+      <h3 className="text-center text-sm font-black uppercase tracking-wide text-parchment">
+        Cartón {cartonEnJuego.cartonId}
+      </h3>
       <div className="mt-1 grid grid-cols-4 gap-1">
         {cartonBase.celdas.map((figuraId, celda) => {
           const figura = figuraPorId(figuraId);
@@ -35,8 +40,8 @@ function Carton({
               onClick={() => onMarcar(cartonEnJuego.cartonId, celda)}
               className={`flex h-14 w-14 items-center justify-center rounded-md border-2 text-2xl ${
                 marcada
-                  ? "border-green-600 bg-green-100"
-                  : "border-slate-300 bg-white hover:bg-slate-50"
+                  ? "border-acento bg-casa-yellow"
+                  : "border-wood-dark bg-parchment hover:bg-parchment-dark"
               }`}
             >
               <span aria-hidden="true">{figura?.icono}</span>

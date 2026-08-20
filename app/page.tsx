@@ -274,16 +274,26 @@ export default function Home() {
   }, []);
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col gap-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">Lotería de Animalitos</h1>
-        <p aria-live="polite" className="rounded-md bg-slate-100 px-3 py-1 font-medium">
+    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-6 p-6">
+      <div className="flex flex-col gap-6 rounded-2xl border-4 border-wood-dark bg-parchment/90 p-4 shadow-xl backdrop-blur-sm sm:p-6">
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-4 border-wood-dark bg-wood px-5 py-3 shadow-md">
+        <h1 className="text-xl font-black uppercase tracking-wide text-parchment">
+          Lotería de Animalitos
+        </h1>
+        <p
+          aria-live="polite"
+          className="rounded-lg border-2 border-wood-dark bg-parchment px-3 py-1 font-bold text-ink"
+        >
           Créditos: {estado.creditos}
         </p>
       </header>
 
       {estado.error && (
-        <p role="alert" aria-live="polite" className="rounded-md bg-red-100 p-2 text-red-800">
+        <p
+          role="alert"
+          aria-live="polite"
+          className="rounded-lg border-2 border-acento bg-parchment p-2 font-medium text-acento"
+        >
           {estado.error}
         </p>
       )}
@@ -301,7 +311,7 @@ export default function Home() {
             <button
               type="button"
               onClick={comenzarSorteo}
-              className="self-start rounded-md bg-green-600 px-5 py-2 font-semibold text-white hover:bg-green-700"
+              className="self-start rounded-lg border-2 border-wood-dark bg-acento px-5 py-2 font-bold uppercase text-parchment shadow-md hover:brightness-110"
             >
               Comenzar sorteo
             </button>
@@ -316,7 +326,10 @@ export default function Home() {
           <Carton key={cartonEnJuego.cartonId} cartonEnJuego={cartonEnJuego} onMarcar={marcar} />
         ))}
       </div>
+      </div>
 
+      {/* Fuera del panel con backdrop-blur: ese filtro crea un containing block nuevo
+          que rompería el position:fixed de estos overlays de pantalla completa. */}
       {estado.partidaEstado === "finalizada" && estado.ganadores && (
         <AnuncioGanador
           ganadores={estado.ganadores}

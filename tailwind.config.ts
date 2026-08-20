@@ -8,10 +8,32 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      colors: {
+        casa: {
+          blue: "#3D6E9A",
+          yellow: "#D9A544",
+          green: "#6E9C7C",
+          red: "#B0463B",
+          cream: "#E8D9B6",
+        },
+        roof: "#8B4A2E",
+        wood: {
+          light: "#A9743F",
+          DEFAULT: "#8A5A2E",
+          dark: "#5C3A1E",
+        },
+        parchment: {
+          DEFAULT: "#F3E6C4",
+          dark: "#E6D2A0",
+        },
+        ink: "#3A2A18",
+        acento: "#C0392B",
+      },
       backgroundImage: {
         "gradient-radial": "radial-gradient(var(--tw-gradient-stops))",
         "gradient-conic":
           "conic-gradient(from 180deg at 50% 50%, var(--tw-gradient-stops))",
+        "cielo-loteria": "linear-gradient(to bottom, #BFE3EF 0%, #E4D9B9 75%, #E4D9B9 100%)",
       },
       keyframes: {
         popIn: {

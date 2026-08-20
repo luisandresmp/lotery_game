@@ -9,7 +9,7 @@ export default function MesaSuperior({ figurasCantadas }: { figurasCantadas: str
 
   return (
     <section aria-label="Mesa superior: fichas ya cantadas" className="w-full">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+      <h2 className="text-sm font-bold uppercase tracking-wide text-wood-dark">
         Fichas cantadas ({figurasCantadas.length})
       </h2>
       <ul className="mt-2 flex flex-wrap gap-2">
@@ -21,8 +21,10 @@ export default function MesaSuperior({ figurasCantadas }: { figurasCantadas: str
             <li
               key={figuraId}
               aria-label={figura.nombre}
-              className={`flex h-12 w-12 items-center justify-center rounded-full text-2xl ${
-                esLaUltima ? "bg-yellow-400 ring-2 ring-yellow-600" : "bg-slate-200"
+              className={`flex h-12 w-12 items-center justify-center rounded-full border-2 text-2xl ${
+                esLaUltima
+                  ? "border-acento bg-casa-yellow ring-2 ring-acento"
+                  : "border-wood-dark bg-parchment-dark"
               }`}
             >
               <span aria-hidden="true">{figura.icono}</span>

@@ -35,15 +35,15 @@ export default function AnuncioGanador({
             {emoji}
           </span>
         ))}
-      <div className="animate-pop-in w-full max-w-sm rounded-lg bg-white p-6 text-center shadow-xl">
-        <p className="text-lg font-semibold text-slate-800">
+      <div className="animate-pop-in w-full max-w-sm rounded-lg border-4 border-wood-dark bg-parchment p-6 text-center shadow-xl">
+        <p className="text-lg font-black text-ink">
           {gano && <span aria-hidden="true">🏆 </span>}
           {mensaje}
         </p>
         <button
           type="button"
           onClick={onJugarDeNuevo}
-          className="mt-4 rounded-md bg-blue-600 px-4 py-2 font-medium text-white hover:bg-blue-700"
+          className="mt-4 rounded-md border-2 border-wood-dark bg-acento px-4 py-2 font-bold uppercase text-parchment hover:brightness-110"
         >
           Jugar de nuevo
         </button>

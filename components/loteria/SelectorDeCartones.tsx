@@ -11,7 +11,7 @@ export default function SelectorDeCartones({
 }) {
   return (
     <section aria-label="Selección de cartones" className="w-full">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+      <h2 className="text-sm font-bold uppercase tracking-wide text-wood-dark">
         Elige tus cartones — créditos disponibles: {creditos}
       </h2>
       <div className="mt-2 flex flex-wrap gap-2">
@@ -25,12 +25,12 @@ export default function SelectorDeCartones({
               aria-pressed={seleccionado}
               disabled={deshabilitado}
               onClick={() => onSeleccionar(cartonId)}
-              className={`rounded-md px-4 py-2 font-medium ${
+              className={`rounded-md border-2 px-4 py-2 font-bold ${
                 seleccionado
-                  ? "bg-green-600 text-white"
+                  ? "border-wood-dark bg-casa-green text-parchment"
                   : deshabilitado
-                    ? "cursor-not-allowed bg-slate-100 text-slate-400"
-                    : "bg-blue-600 text-white hover:bg-blue-700"
+                    ? "cursor-not-allowed border-wood-dark/40 bg-parchment-dark/60 text-ink/40"
+                    : "border-wood-dark bg-casa-blue text-parchment hover:brightness-110"
               }`}
             >
               Cartón {cartonId}
