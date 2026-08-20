@@ -256,6 +256,50 @@ más impacto visual.
 
 ---
 
+## Phase 8: Bugs reportados tras probar — previsualización real y recarga de créditos
+
+**Purpose**: Tres bugs encontrados jugando: (1) el switch de modo automático se veía roto
+visualmente, (2) seleccionar un cartón cobraba el crédito al instante e impedía cambiar de
+opinión sin quedarse sin créditos, sin previsualizar el contenido del cartón, y (3) los créditos
+gastados no se recargaban entre partidas (pedido explícito para esta versión de prueba).
+
+- [X] T041 [P] En `components/loteria/ModoSwitch.tsx`: el knob no tenía posición base (`left`),
+  solo `translate-x`, así que nunca llegaba limpio a ningún extremo del track — se agrega
+  `left-0.5` como ancla y se ajustan los valores de `translate-x` para que el recorrido sea
+  simétrico
+- [X] T042 En `lib/game/types.ts` y `lib/game/state.ts`: se separa la **previsualización**
+  (`Jugador.cartonesPrevisualizados: number[]`, gratis y libremente editable) de los **cartones
+  en juego** (`Jugador.cartones`, comprometidos). `seleccionarCarton` ya no descuenta créditos ni
+  crea `CartonEnJuego`; solo topa la previsualización al número de créditos disponibles
+- [X] T043 En `lib/game/state.ts`: `iniciarSorteo()` ahora, antes de la cuenta regresiva, convierte
+  la previsualización de **cada jugador de la sala** en `cartones` reales, descuenta 1 crédito por
+  cartón, y emite el evento privado `cartones_confirmados` a cada uno (FR-004, FR-017)
+- [X] T044 En `lib/game/state.ts`: `reiniciarPartida()` ahora recarga `creditos` a 2 para cada
+  jugador (antes preservaba el remanente) — decisión explícita para esta versión de prueba
+  (FR-015 modificado)
+- [X] T045 [P] Corregir `app/api/game/select-cards/route.ts`: seguía devolviendo
+  `jugador.cartones` en la respuesta en vez de `jugador.cartonesPrevisualizados` (bug de wiring
+  detectado durante la verificación manual de T047, con el cliente siempre mostrando `[]`)
+- [X] T046 En `components/loteria/Carton.tsx`: nuevo prop `interactivo` — durante la
+  previsualización (`espera`) el cartón se muestra pero sus celdas no son clicables (evita 409
+  `figura_no_cantada` sin sentido antes de que exista una mesa superior)
+- [X] T047 En `app/page.tsx`: nuevo estado `cartonesPrevisualizados` separado de `cartones`;
+  nuevas acciones de reducer `previsualizacion_actualizada` (respuesta de `select-cards`) y
+  `cartones_confirmados` (evento SSE nuevo); el grid de cartones renderiza desde la
+  previsualización mientras `partidaEstado === "espera"` (con `interactivo={false}`) y desde los
+  cartones comprometidos en cualquier otro estado; "Comenzar sorteo" ahora se habilita según
+  `cartonesPrevisualizados.length > 0`
+- [X] T048 Verificar manualmente contra `next dev` con curl/SSE: previsualizar 2 cartones sin que
+  bajen los créditos, que un 3ro se rechace, deseleccionar y previsualizar uno distinto (cambio de
+  opinión libre), `POST /api/game/start` descontando recién ahí y emitiendo
+  `cartones_confirmados`, y `POST /api/game/restart` recargando a 2 créditos tras finalizar
+
+**Checkpoint**: previsualizar cartones es gratis y reversible; los créditos solo se comprometen
+al comenzar el sorteo; cada partida nueva arranca con 2 créditos frescos; el switch de modo se ve
+bien en ambos estados.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

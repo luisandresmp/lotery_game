@@ -50,16 +50,22 @@ Instancia de un `Cartón` en poder de un `Jugador` dentro de la `Partida` actual
 | Campo | Tipo | Notas |
 |-------|------|-------|
 | `id` | `string` (UUID de cliente) | Ver research.md, Decisión 5. |
-| `creditos` | `number` | Inicia en `2` (FR-003). No baja de 0. |
+| `creditos` | `number` | Inicia en `2` (FR-003). No baja de 0. Se recarga a `2` al finalizar cada partida (FR-015, versión de prueba). |
 | `modo` | `"manual" \| "automatico"` | Inicia en `"manual"`. Cambiable en cualquier momento (FR-009). |
-| `cartones` | `CartonEnJuego[]` | Máx. tantos como créditos gastados; 1 crédito = 1 cartón (FR-004). |
+| `cartonesPrevisualizados` | `number[]` | IDs de cartón que el jugador está considerando mientras la partida está en `"espera"`. Gratis y libremente editable (FR-002); no descuenta créditos. Solo tiene sentido durante `"espera"`. |
+| `cartones` | `CartonEnJuego[]` | Cartones **en juego** reales, con sus marcas. Vacío hasta que `POST /api/game/start` convierte `cartonesPrevisualizados` en `cartones` (FR-004, FR-017). |
 | `conectado` | `boolean` | `false` mientras la conexión SSE está caída (edge case de desconexión). Lo actualiza la propia ruta `GET /api/game/stream` al abrir/cerrar la conexión (ver contracts/api.md). |
 
-**Regla de transición de créditos**: seleccionar un cartón nuevo requiere `creditos > 0`; al
-seleccionarlo, `creditos -= 1` y se agrega un `CartonEnJuego`. No hay flujo para "devolver" un
-crédito en esta versión (fuera de alcance: compra/otorgamiento de créditos). Los `creditos` de un
-`Jugador` MUST persistir sin resetearse a través de los reinicios de partida (FR-015, FR-016) —
-la instancia de `Jugador` se conserva, solo se vacía su lista de `cartones` al volver a `espera`.
+**Regla de previsualización → compromiso de créditos**: agregar un cartón a
+`cartonesPrevisualizados` solo requiere `cartonesPrevisualizados.length < creditos`; no toca
+`creditos` ni `cartones` todavía, y se puede deshacer libremente (`deseleccionar`). Recién cuando
+se llama `POST /api/game/start`, por cada id en `cartonesPrevisualizados` de cada jugador de la
+sala: `creditos -= 1`, se agrega un `CartonEnJuego` a `cartones`, y `cartonesPrevisualizados` se
+vacía. No hay flujo para "devolver" un crédito una vez comprometido (fuera de alcance:
+compra/otorgamiento de créditos). **Versión de prueba**: al volver a `espera` tras
+`POST /api/game/restart`, `creditos` se reinicia a `2` (no persiste el remanente) y tanto
+`cartones` como `cartonesPrevisualizados` se vacían — la instancia de `Jugador` se conserva
+(mismo `id`), solo se resetean estos tres campos.
 
 ## BolsaDeFichas
 

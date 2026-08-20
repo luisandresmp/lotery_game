@@ -63,6 +63,7 @@ export function unirseJugador(playerIdExistente: string | null): Jugador {
     creditos: CREDITOS_INICIALES,
     modo: "manual",
     cartones: [],
+    cartonesPrevisualizados: [],
     conectado: false,
   };
   partida.jugadores.push(jugador);
@@ -80,6 +81,12 @@ type ResultadoSeleccion =
   | { ok: true; jugador: Jugador }
   | { ok: false; error: "creditos_insuficientes" | "carton_invalido" };
 
+/**
+ * Previsualizar/quitar un cartón es gratis y libremente reversible mientras la partida está
+ * en "espera" — no descuenta créditos ni compromete el cartón todavía. El descuento real
+ * ocurre recién en `iniciarSorteo`, cuando se convierte la previsualización en cartones en
+ * juego (ver FR-004/FR-017 en spec.md).
+ */
 export function seleccionarCarton(
   playerId: string,
   cartonId: number,
@@ -92,25 +99,21 @@ export function seleccionarCarton(
   }
 
   if (accion === "deseleccionar") {
-    jugador.cartones = jugador.cartones.filter((c) => c.cartonId !== cartonId);
+    jugador.cartonesPrevisualizados = jugador.cartonesPrevisualizados.filter(
+      (id) => id !== cartonId
+    );
     return { ok: true, jugador };
   }
 
-  const yaSeleccionado = jugador.cartones.some((c) => c.cartonId === cartonId);
-  if (yaSeleccionado) {
+  const yaPrevisualizado = jugador.cartonesPrevisualizados.includes(cartonId);
+  if (yaPrevisualizado) {
     return { ok: true, jugador };
   }
-  if (jugador.creditos <= 0) {
+  if (jugador.cartonesPrevisualizados.length >= jugador.creditos) {
     return { ok: false, error: "creditos_insuficientes" };
   }
 
-  jugador.creditos -= 1;
-  const nuevoCarton: CartonEnJuego = {
-    cartonId,
-    marcas: Array.from({ length: cartonBase.celdas.length }, () => false),
-  };
-  jugador.cartones.push(nuevoCarton);
-
+  jugador.cartonesPrevisualizados.push(cartonId);
   return { ok: true, jugador };
 }
 
@@ -122,9 +125,29 @@ export function iniciarSorteo(): ResultadoInicio {
   if (partida.estado !== "espera" || estadoGlobal.cuentaRegresivaActiva) {
     return { ok: false, error: "partida_no_en_espera" };
   }
-  const hayCartonesSeleccionados = partida.jugadores.some((j) => j.cartones.length > 0);
-  if (!hayCartonesSeleccionados) {
+  const hayCartonesPrevisualizados = partida.jugadores.some(
+    (j) => j.cartonesPrevisualizados.length > 0
+  );
+  if (!hayCartonesPrevisualizados) {
     return { ok: false, error: "sin_cartones_seleccionados" };
+  }
+
+  for (const jugador of partida.jugadores) {
+    for (const cartonId of jugador.cartonesPrevisualizados) {
+      const cartonBase = obtenerCarton(cartonId);
+      if (!cartonBase) continue;
+      jugador.creditos -= 1;
+      const nuevoCarton: CartonEnJuego = {
+        cartonId,
+        marcas: Array.from({ length: cartonBase.celdas.length }, () => false),
+      };
+      jugador.cartones.push(nuevoCarton);
+    }
+    jugador.cartonesPrevisualizados = [];
+    emitirAJugador(jugador.id, "cartones_confirmados", {
+      creditos: jugador.creditos,
+      cartonesSeleccionados: jugador.cartones.map((c) => c.cartonId),
+    });
   }
 
   estadoGlobal.cuentaRegresivaActiva = true;
@@ -191,7 +214,11 @@ export function reiniciarPartida(): ResultadoReinicio {
   partida.bolsa = { figurasRestantes: [], figurasCantadas: [] };
   partida.ganadores = [];
   for (const jugador of partida.jugadores) {
+    // Versión de prueba: el saldo se recarga a 2 créditos en cada partida nueva en vez de
+    // persistir el remanente (decisión explícita del producto para esta fase, ver FR-015).
+    jugador.creditos = CREDITOS_INICIALES;
     jugador.cartones = [];
+    jugador.cartonesPrevisualizados = [];
   }
   emitirATodos("partida_estado", { estado: "espera" });
   return { ok: true };
@@ -272,6 +299,7 @@ export function estadoInicialParaJugador(playerId: string) {
   return {
     creditos: jugador.creditos,
     cartones: jugador.cartones,
+    cartonesPrevisualizados: jugador.cartonesPrevisualizados,
     figurasCantadas: partida.bolsa.figurasCantadas,
     partidaEstado: partida.estado,
     modo: jugador.modo,

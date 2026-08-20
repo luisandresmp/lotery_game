@@ -11,9 +11,11 @@ function figuraPorId(figuraId: string) {
 function Carton({
   cartonEnJuego,
   onMarcar,
+  interactivo = true,
 }: {
   cartonEnJuego: CartonEnJuego;
   onMarcar: (cartonId: number, celda: number) => void;
+  interactivo?: boolean;
 }) {
   const cartonBase = obtenerCarton(cartonEnJuego.cartonId);
   if (!cartonBase) return null;
@@ -36,12 +38,14 @@ function Carton({
               type="button"
               aria-label={figura?.nombre ?? figuraId}
               aria-pressed={marcada}
-              disabled={marcada}
+              disabled={!interactivo || marcada}
               onClick={() => onMarcar(cartonEnJuego.cartonId, celda)}
               className={`flex h-14 w-14 items-center justify-center rounded-md border-2 text-2xl ${
                 marcada
                   ? "border-acento bg-casa-yellow"
-                  : "border-wood-dark bg-parchment hover:bg-parchment-dark"
+                  : interactivo
+                    ? "border-wood-dark bg-parchment hover:bg-parchment-dark"
+                    : "border-wood-dark/50 bg-parchment/60"
               }`}
             >
               <span aria-hidden="true">{figura?.icono}</span>

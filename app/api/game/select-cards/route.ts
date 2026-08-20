@@ -15,6 +15,6 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({
     creditos: resultado.jugador.creditos,
-    cartonesSeleccionados: resultado.jugador.cartones.map((c) => c.cartonId),
+    cartonesSeleccionados: resultado.jugador.cartonesPrevisualizados,
   });
 }

@@ -11,11 +11,13 @@ import SelectorDeCartones from "@/components/loteria/SelectorDeCartones";
 import type { CartonEnJuego, Ganador, Modo, PartidaEstado } from "@/lib/game/types";
 
 const PLAYER_ID_KEY = "loteria-player-id";
+const CELDAS_VACIAS = Array.from({ length: 16 }, () => false);
 
 interface EstadoUI {
   playerId: string | null;
   creditos: number;
   cartones: CartonEnJuego[];
+  cartonesPrevisualizados: number[];
   figurasCantadas: string[];
   partidaEstado: PartidaEstado;
   modo: Modo;
@@ -31,6 +33,7 @@ type Accion =
       payload: {
         creditos: number;
         cartones: CartonEnJuego[];
+        cartonesPrevisualizados: number[];
         figurasCantadas: string[];
         partidaEstado: PartidaEstado;
         modo: Modo;
@@ -42,7 +45,8 @@ type Accion =
   | { type: "partida_estado"; payload: { estado: PartidaEstado } }
   | { type: "partida_finalizada"; payload: { ganadores: Ganador[] } }
   | { type: "cuenta_regresiva"; payload: { segundos: number } }
-  | { type: "cartones_actualizados"; payload: { creditos: number; cartonesSeleccionados: number[] } }
+  | { type: "previsualizacion_actualizada"; payload: { creditos: number; cartonesSeleccionados: number[] } }
+  | { type: "cartones_confirmados"; payload: { creditos: number; cartonesSeleccionados: number[] } }
   | { type: "modo_local"; modo: Modo }
   | { type: "error"; mensaje: string }
   | { type: "clear_error" };
@@ -51,6 +55,7 @@ const estadoInicial: EstadoUI = {
   playerId: null,
   creditos: 0,
   cartones: [],
+  cartonesPrevisualizados: [],
   figurasCantadas: [],
   partidaEstado: "espera",
   modo: "manual",
@@ -68,6 +73,7 @@ function reducer(estado: EstadoUI, accion: Accion): EstadoUI {
         ...estado,
         creditos: accion.payload.creditos,
         cartones: accion.payload.cartones,
+        cartonesPrevisualizados: accion.payload.cartonesPrevisualizados,
         figurasCantadas: accion.payload.figurasCantadas,
         partidaEstado: accion.payload.partidaEstado,
         modo: accion.payload.modo,
@@ -95,6 +101,7 @@ function reducer(estado: EstadoUI, accion: Accion): EstadoUI {
         partidaEstado: accion.payload.estado,
         ganadores: accion.payload.estado === "espera" ? null : estado.ganadores,
         cartones: accion.payload.estado === "espera" ? [] : estado.cartones,
+        cartonesPrevisualizados: accion.payload.estado === "espera" ? [] : estado.cartonesPrevisualizados,
         figurasCantadas: accion.payload.estado === "espera" ? [] : estado.figurasCantadas,
         cuentaRegresiva: null,
       };
@@ -107,17 +114,21 @@ function reducer(estado: EstadoUI, accion: Accion): EstadoUI {
       };
     case "cuenta_regresiva":
       return { ...estado, cuentaRegresiva: accion.payload.segundos };
-    case "cartones_actualizados":
+    case "previsualizacion_actualizada":
       return {
         ...estado,
         creditos: accion.payload.creditos,
-        cartones: accion.payload.cartonesSeleccionados.map(
-          (cartonId) =>
-            estado.cartones.find((c) => c.cartonId === cartonId) ?? {
-              cartonId,
-              marcas: Array.from({ length: 16 }, () => false),
-            }
-        ),
+        cartonesPrevisualizados: accion.payload.cartonesSeleccionados,
+      };
+    case "cartones_confirmados":
+      return {
+        ...estado,
+        creditos: accion.payload.creditos,
+        cartonesPrevisualizados: [],
+        cartones: accion.payload.cartonesSeleccionados.map((cartonId) => ({
+          cartonId,
+          marcas: [...CELDAS_VACIAS],
+        })),
       };
     case "modo_local":
       return { ...estado, modo: accion.modo };
@@ -188,6 +199,12 @@ export default function Home() {
           payload: JSON.parse((evento as MessageEvent).data),
         });
       });
+      stream.addEventListener("cartones_confirmados", (evento) => {
+        dispatch({
+          type: "cartones_confirmados",
+          payload: JSON.parse((evento as MessageEvent).data),
+        });
+      });
 
       return () => stream.close();
     }
@@ -203,14 +220,14 @@ export default function Home() {
     async (cartonId: number) => {
       const playerId = playerIdRef.current;
       if (!playerId) return;
-      const yaSeleccionado = estado.cartones.some((c) => c.cartonId === cartonId);
+      const yaPrevisualizado = estado.cartonesPrevisualizados.includes(cartonId);
       const respuesta = await fetch("/api/game/select-cards", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           playerId,
           cartonId,
-          accion: yaSeleccionado ? "deseleccionar" : "seleccionar",
+          accion: yaPrevisualizado ? "deseleccionar" : "seleccionar",
         }),
       });
       const datos = await respuesta.json();
@@ -218,9 +235,9 @@ export default function Home() {
         dispatch({ type: "error", mensaje: `No se pudo seleccionar el cartón: ${datos.error}` });
         return;
       }
-      dispatch({ type: "cartones_actualizados", payload: datos });
+      dispatch({ type: "previsualizacion_actualizada", payload: datos });
     },
-    [estado.cartones]
+    [estado.cartonesPrevisualizados]
   );
 
   const comenzarSorteo = useCallback(async () => {
@@ -273,59 +290,69 @@ export default function Home() {
     }
   }, []);
 
+  const enEspera = estado.partidaEstado === "espera";
+  const cartonesAMostrar: CartonEnJuego[] = enEspera
+    ? estado.cartonesPrevisualizados.map((cartonId) => ({ cartonId, marcas: [...CELDAS_VACIAS] }))
+    : estado.cartones;
+
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-6 p-6">
       <div className="flex flex-col gap-6 rounded-2xl border-4 border-wood-dark bg-parchment/90 p-4 shadow-xl backdrop-blur-sm sm:p-6">
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-4 border-wood-dark bg-wood px-5 py-3 shadow-md">
-        <h1 className="text-xl font-black uppercase tracking-wide text-parchment">
-          Lotería de Animalitos
-        </h1>
-        <p
-          aria-live="polite"
-          className="rounded-lg border-2 border-wood-dark bg-parchment px-3 py-1 font-bold text-ink"
-        >
-          Créditos: {estado.creditos}
-        </p>
-      </header>
+        <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-4 border-wood-dark bg-wood px-5 py-3 shadow-md">
+          <h1 className="text-xl font-black uppercase tracking-wide text-parchment">
+            Lotería de Animalitos
+          </h1>
+          <p
+            aria-live="polite"
+            className="rounded-lg border-2 border-wood-dark bg-parchment px-3 py-1 font-bold text-ink"
+          >
+            Créditos: {estado.creditos}
+          </p>
+        </header>
 
-      {estado.error && (
-        <p
-          role="alert"
-          aria-live="polite"
-          className="rounded-lg border-2 border-acento bg-parchment p-2 font-medium text-acento"
-        >
-          {estado.error}
-        </p>
-      )}
+        {estado.error && (
+          <p
+            role="alert"
+            aria-live="polite"
+            className="rounded-lg border-2 border-acento bg-parchment p-2 font-medium text-acento"
+          >
+            {estado.error}
+          </p>
+        )}
 
-      <MesaSuperior figurasCantadas={estado.figurasCantadas} />
+        <MesaSuperior figurasCantadas={estado.figurasCantadas} />
 
-      {estado.partidaEstado === "espera" && (
-        <>
-          <SelectorDeCartones
-            creditos={estado.creditos}
-            cartonesSeleccionados={estado.cartones.map((c) => c.cartonId)}
-            onSeleccionar={seleccionarCarton}
-          />
-          {estado.cartones.length > 0 && (
-            <button
-              type="button"
-              onClick={comenzarSorteo}
-              className="self-start rounded-lg border-2 border-wood-dark bg-acento px-5 py-2 font-bold uppercase text-parchment shadow-md hover:brightness-110"
-            >
-              Comenzar sorteo
-            </button>
-          )}
-        </>
-      )}
+        {enEspera && (
+          <>
+            <SelectorDeCartones
+              creditos={estado.creditos}
+              cartonesSeleccionados={estado.cartonesPrevisualizados}
+              onSeleccionar={seleccionarCarton}
+            />
+            {estado.cartonesPrevisualizados.length > 0 && (
+              <button
+                type="button"
+                onClick={comenzarSorteo}
+                className="self-start rounded-lg border-2 border-wood-dark bg-acento px-5 py-2 font-bold uppercase text-parchment shadow-md hover:brightness-110"
+              >
+                Comenzar sorteo
+              </button>
+            )}
+          </>
+        )}
 
-      <ModoSwitch modo={estado.modo} onCambiar={cambiarModo} />
+        <ModoSwitch modo={estado.modo} onCambiar={cambiarModo} />
 
-      <div className="flex flex-wrap gap-6">
-        {estado.cartones.map((cartonEnJuego) => (
-          <Carton key={cartonEnJuego.cartonId} cartonEnJuego={cartonEnJuego} onMarcar={marcar} />
-        ))}
-      </div>
+        <div className="flex flex-wrap gap-6">
+          {cartonesAMostrar.map((cartonEnJuego) => (
+            <Carton
+              key={cartonEnJuego.cartonId}
+              cartonEnJuego={cartonEnJuego}
+              onMarcar={marcar}
+              interactivo={!enEspera}
+            />
+          ))}
+        </div>
       </div>
 
       {/* Fuera del panel con backdrop-blur: ese filtro crea un containing block nuevo

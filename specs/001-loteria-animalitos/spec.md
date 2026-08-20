@@ -122,11 +122,16 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
   iguales entre partidas), cada uno organizado en una cuadrícula de 4x4 (16 posiciones) con una
   combinación de figuras del set disponible (animales, objetos, herramientas, plantas, deportes
   y otras figuras típicas de Venezuela).
-- **FR-002**: El sistema MUST permitir a cada jugador elegir cuáles de los 10 cartones quiere
-  usar antes de que comience o al unirse a una partida.
+- **FR-002**: El sistema MUST permitir a cada jugador previsualizar y cambiar libremente cuáles
+  de los 10 cartones quiere usar mientras la partida está en espera, sin costo ni compromiso
+  hasta que el sorteo realmente comience (ver FR-004 y FR-017) — el jugador puede agregar y
+  quitar cartones de su previsualización tantas veces como quiera.
 - **FR-003**: El sistema MUST asignar a cada jugador nuevo un saldo inicial de 2 créditos.
-- **FR-004**: El sistema MUST descontar 1 crédito por cada cartón seleccionado por el jugador, y
-  MUST impedir seleccionar más cartones de los que el saldo de créditos permita cubrir.
+- **FR-004**: El sistema MUST impedir previsualizar más cartones de los que el saldo de créditos
+  del jugador permita cubrir, pero MUST NOT descontar créditos por el solo hecho de
+  previsualizar. El descuento real de 1 crédito por cada cartón previsualizado ocurre recién
+  cuando comienza el sorteo (FR-017), momento en el que la previsualización de cada jugador se
+  convierte en sus cartones en juego definitivos para esa partida.
 - **FR-005**: El sistema MUST realizar el sorteo de fichas de forma aleatoria y sin repetición
   dentro de una misma partida, mostrando las fichas sorteadas en una "mesa superior" visible
   para todos los jugadores de esa partida.
@@ -155,16 +160,20 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
   aparición de fichas de forma completamente automática mediante un temporizador (una ficha
   nueva cada cierto intervalo fijo de tiempo), sin depender de que una persona cante las fichas
   manualmente como en la versión física del juego.
-- **FR-015**: El sistema MUST persistir el saldo de créditos de cada jugador entre partidas
-  dentro de la misma sesión de uso.
+- **FR-015**: **[Modificado — versión de prueba]** El sistema MUST recargar el saldo de créditos
+  de cada jugador a 2 al finalizar cada partida (por victoria o por agotarse la bolsa), en vez de
+  conservar el remanente. Esta es una decisión explícita para esta fase de pruebas, ya que no hay
+  forma de comprar ni ganar créditos todavía (ver Assumptions); reemplaza el requisito original de
+  "persistir el saldo entre partidas".
 - **FR-016**: Al finalizar una partida (por victoria de uno o más jugadores, o por agotarse la
   bolsa de fichas sin ganador), el sistema MUST permitir iniciar una nueva partida en la misma
-  sala pública, con una nueva bolsa de fichas completa y la posibilidad de que los jugadores
-  vuelvan a seleccionar cartones con sus créditos restantes.
+  sala pública, con una nueva bolsa de fichas completa y con los créditos de cada jugador
+  recargados a 2 (FR-015).
 - **FR-017**: El sistema MUST esperar una acción explícita de algún jugador ("Comenzar sorteo")
-  antes de iniciar el sorteo — seleccionar un cartón por sí solo NO MUST arrancar el sorteo
-  automáticamente. La acción solo está disponible cuando al menos un jugador de la sala tiene al
-  menos un cartón seleccionado.
+  antes de iniciar el sorteo — previsualizar un cartón por sí solo NO MUST arrancar el sorteo
+  automáticamente ni descontar créditos. La acción solo está disponible cuando al menos un
+  jugador de la sala tiene al menos un cartón previsualizado, y es el momento en que la
+  previsualización de cada jugador se compromete (descuento de créditos incluido, FR-004).
 - **FR-018**: Entre la acción de "Comenzar sorteo" y el primer sorteo real de una ficha, el
   sistema MUST mostrar una cuenta regresiva (3, 2, 1) sincronizada para todos los jugadores de la
   sala, dándoles tiempo a prepararse antes de que empiecen a salir fichas.
@@ -217,14 +226,16 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
   partida; no hay evidencia en la descripción de que los cartones se conserven como propiedad
   permanente entre partidas distintas.
 - La compra de créditos adicionales y el otorgamiento de créditos por victoria quedan **fuera de
-  alcance** de esta primera versión; solo se implementa el saldo inicial fijo de 2 créditos por
-  jugador, tal como se indicó explícitamente.
+  alcance** de esta primera versión. En su lugar, y como pedido explícito para esta fase de
+  pruebas, el saldo se recarga a 2 créditos automáticamente al finalizar cada partida (FR-015) —
+  no hay noción de "quedarse sin poder jugar más" dentro de una misma sesión.
 - No se especificó un límite máximo de jugadores por partida; se asume que el sistema debe
   soportar al menos un pequeño grupo (orden de 2 a 10 jugadores) de forma simultánea para la
   primera versión, sin límite estricto definido en esta especificación.
-- No se especificó un sistema de cuentas/autenticación persistente; se asume que el saldo de
-  créditos y los cartones seleccionados solo necesitan persistir durante la sesión de uso actual
-  del jugador, no entre visitas futuras (fuera de alcance para esta versión).
+- No se especificó un sistema de cuentas/autenticación persistente; el saldo de créditos y los
+  cartones seleccionados no necesitan persistir entre visitas futuras del jugador (fuera de
+  alcance para esta versión), y ni siquiera persisten entre partidas dentro de la misma sesión
+  (FR-015, recarga a 2 créditos por partida).
 - El intervalo exacto del temporizador de sorteo (cada cuántos segundos sale una ficha nueva) no
   fue especificado; se asume un valor fijo razonable (del orden de 3 a 5 segundos) que permita a
   los jugadores marcar sus cartones a tiempo, ajustable en configuración durante el diseño.

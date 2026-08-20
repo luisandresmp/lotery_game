@@ -30,7 +30,12 @@ Un jugador entra a la sala pública. Si el `playerId` no existe en la partida ac
 
 ## `POST /api/game/select-cards`
 
-Selecciona (o deselecciona) uno de los 10 cartones fijos para el jugador actual.
+Previsualiza (o quita de la previsualización) uno de los 10 cartones fijos para el jugador
+actual. **No descuenta créditos ni compromete el cartón** — es una lista de candidatos que el
+jugador puede cambiar libremente mientras la partida esté en `espera`. El límite es cuántos
+cartones puede *previsualizar* a la vez (tantos como créditos tenga), no cuántos "compra": el
+descuento real ocurre recién en `POST /api/game/start` (ver abajo), que es también el único
+momento en que estos candidatos se convierten en cartones realmente en juego.
 
 **Request body**:
 ```json
@@ -40,10 +45,13 @@ Selecciona (o deselecciona) uno de los 10 cartones fijos para el jugador actual.
 
 **Response 200**:
 ```json
-{ "creditos": 1, "cartonesSeleccionados": [3] }
+{ "creditos": 2, "cartonesSeleccionados": [3] }
 ```
+`creditos` no cambia respecto a antes de la llamada — se incluye solo para que el cliente pueda
+refrescar el contador si hacía falta. `cartonesSeleccionados` aquí es la lista de
+**previsualizados**, no de cartones en juego.
 
-**Response 409** (créditos insuficientes):
+**Response 409** (ya se está previsualizando tanto como créditos hay disponibles):
 ```json
 { "error": "creditos_insuficientes" }
 ```
@@ -51,9 +59,15 @@ Selecciona (o deselecciona) uno de los 10 cartones fijos para el jugador actual.
 ## `POST /api/game/start`
 
 Dispara el inicio del sorteo (FR-017): cualquier jugador de la sala puede llamarla mientras la
-partida está en `espera` y al menos un jugador tiene al menos un cartón seleccionado. Seleccionar
-un cartón, por sí solo, ya **no** arranca el sorteo — antes lo hacía automáticamente y salía
-"demasiado rápido" para que los jugadores llegaran a ver sus cartones.
+partida está en `espera` y al menos un jugador tiene al menos un cartón previsualizado.
+Seleccionar un cartón, por sí solo, ya **no** arranca el sorteo ni descuenta créditos — antes lo
+hacía automáticamente y salía "demasiado rápido", y además no dejaba cambiar de opinión sin
+gastar los únicos 2 créditos disponibles.
+
+En el momento en que se llama esta ruta, el servidor **convierte la previsualización de cada
+jugador de la sala en cartones en juego reales**, descontando 1 crédito por cada uno (FR-004) y
+vaciando su lista de previsualizados. Cada jugador recibe esa confirmación de forma privada por
+el evento SSE `cartones_confirmados` (ver abajo) antes de que arranque la cuenta regresiva.
 
 **Request body**: ninguno.
 
@@ -64,8 +78,8 @@ un cartón, por sí solo, ya **no** arranca el sorteo — antes lo hacía autom�
 Dispara la cuenta regresiva (`cuenta_regresiva`, ver evento SSE abajo); tras 3 segundos el
 servidor transiciona a `en_curso` y empieza a cantar fichas.
 
-**Response 409** (no hay cartones seleccionados, o la partida no está en `espera`, o ya hay una
-cuenta regresiva en curso):
+**Response 409** (nadie tiene cartones previsualizados, o la partida no está en `espera`, o ya
+hay una cuenta regresiva en curso):
 ```json
 { "error": "sin_cartones_seleccionados" }
 ```
@@ -108,7 +122,9 @@ partida todavía en curso.
 { "partidaEstado": "espera" }
 ```
 Todos los jugadores reciben además el evento `partida_estado` por SSE (ver abajo) para que su UI
-vuelva a la pantalla de selección de cartones con sus créditos restantes.
+vuelva a la pantalla de selección de cartones. **Versión de prueba**: el saldo de créditos de
+cada jugador se recarga a 2 en cada reinicio (no persiste el remanente) — decisión explícita del
+producto para esta fase, ver spec.md FR-015.
 
 **Response 409** (la partida actual no está finalizada):
 ```json
@@ -144,6 +160,7 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
   {
     "creditos": 1,
     "cartones": [{ "cartonId": 3, "marcas": [false, "..."] }],
+    "cartonesPrevisualizados": [7],
     "figurasCantadas": ["chivo", "machete"],
     "partidaEstado": "en_curso",
     "modo": "manual",
@@ -151,7 +168,8 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
   }
   ```
   `ganadores` solo trae contenido cuando `partidaEstado` es `"finalizada"` — cubre el caso de
-  reconectarse después de que la partida ya terminó.
+  reconectarse después de que la partida ya terminó. `cartonesPrevisualizados` solo tiene sentido
+  mientras `partidaEstado` es `"espera"`.
 - `ficha_cantada` — nueva figura sorteada.
   ```json
   { "figuraId": "chivo", "totalCantadas": 12 }
@@ -160,6 +178,12 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
   por auto-marcado en modo automático).
   ```json
   { "cartonId": 3, "celda": 5, "marcada": true }
+  ```
+- `cartones_confirmados` — se emite de forma privada a cada jugador justo cuando
+  `POST /api/game/start` convierte su previsualización en cartones en juego reales y descuenta
+  los créditos correspondientes (ver esa ruta arriba).
+  ```json
+  { "creditos": 0, "cartonesSeleccionados": [3, 7] }
   ```
 - `cuenta_regresiva` — cuenta regresiva sincronizada tras `POST /api/game/start` (FR-018); se
   emite una vez por segundo con `segundos` descendiendo 3, 2, 1. `partidaEstado` sigue siendo

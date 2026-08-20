@@ -6,12 +6,17 @@
    `POST /api/game/join`. Recibe sus créditos (2 si es nuevo) y abre la conexión
    `GET /api/game/stream`.
 2. Ve el `SelectorDeCartones`: los 10 cartones fijos, con los que ya tiene créditos suficientes
-   habilitados. Selecciona hasta 2 (sus 2 créditos) vía `POST /api/game/select-cards`.
-3. Con al menos un cartón seleccionado, aparece el botón "Comenzar sorteo". Al pulsarlo (cualquier
-   jugador de la sala puede hacerlo), `POST /api/game/start` dispara una cuenta regresiva
-   sincronizada (eventos SSE `cuenta_regresiva`: 3, 2, 1) que ven todos los jugadores; al llegar a
-   0 la partida pasa a `en_curso` y el servidor empieza a cantar figuras cada `intervaloSorteoMs`
-   (por defecto ~4s), transmitidas por SSE como eventos `ficha_cantada`.
+   habilitados. Previsualiza hasta 2 (sus 2 créditos) vía `POST /api/game/select-cards` —
+   **gratis y reversible**: puede agregar y quitar cartones de la previsualización tantas veces
+   como quiera sin gastar créditos, y ve el grid real de cada uno que previsualiza (`Carton` en
+   modo no interactivo) para decidir con confianza.
+3. Con al menos un cartón previsualizado, aparece el botón "Comenzar sorteo". Al pulsarlo
+   (cualquier jugador de la sala puede hacerlo), `POST /api/game/start` **recién ahí** descuenta
+   1 crédito por cada cartón previsualizado de cada jugador de la sala y los convierte en
+   cartones en juego reales (evento privado `cartones_confirmados`), y dispara una cuenta
+   regresiva sincronizada (eventos SSE `cuenta_regresiva`: 3, 2, 1) que ven todos los jugadores;
+   al llegar a 0 la partida pasa a `en_curso` y el servidor empieza a cantar figuras cada
+   `intervaloSorteoMs` (por defecto ~4s), transmitidas por SSE como eventos `ficha_cantada`.
 4. El jugador ve la `MesaSuperior` actualizarse en tiempo real. En modo manual (por defecto), hace
    clic en la figura correspondiente dentro de su `Carton` — la UI llama a
    `POST /api/game/mark`; si el servidor confirma, llega un evento `marca_actualizada` por SSE y
@@ -22,24 +27,28 @@
    emite `partida_finalizada` a todos, y el `AnuncioGanador` se muestra en pantalla.
 7. Cualquier jugador puede pulsar "Jugar de nuevo" en el `AnuncioGanador`, lo que llama a
    `POST /api/game/restart` (FR-016) y devuelve a todos a la pantalla de selección de cartones
-   (paso 2) conservando sus créditos restantes.
+   (paso 2) con los créditos de cada jugador recargados a 2 (FR-015, versión de prueba).
 
 ## Verificación manual (sin implementación de UI todavía)
 
-- Seleccionar un cartón y confirmar que la partida se queda en `espera` (no arranca sola);
-  pulsar "Comenzar sorteo" y confirmar que se ve/oye la cuenta 3, 2, 1 antes de la primera ficha.
+- Previsualizar un cartón y confirmar que los créditos **no** bajan; previsualizar un segundo y
+  confirmar que un tercero se rechaza (409 `creditos_insuficientes`) aunque ningún crédito se
+  haya gastado todavía. Quitar uno de la previsualización y confirmar que se puede reemplazar por
+  otro sin límite de intentos (cambiar de opinión libremente).
+- Pulsar "Comenzar sorteo" y confirmar que **recién ahí** bajan los créditos (evento
+  `cartones_confirmados`) y se ve/oye la cuenta 3, 2, 1 antes de la primera ficha.
 - Con dos pestañas del navegador abiertas en la misma URL, confirmar que ambas reciben la misma
   secuencia de `ficha_cantada` al mismo tiempo (SC-002).
 - Intentar marcar una figura no cantada aún → debe rechazarse (409 `figura_no_cantada`).
-- Intentar seleccionar un tercer cartón sin créditos → debe rechazarse (409 `creditos_insuficientes`).
 - Provocar un empate (dos jugadores completan patrón con la misma ficha) → `partida_finalizada`
   debe listar ambos jugadores como ganadores.
-- Activar el modo automático (`ModoSwitch`) y confirmar que el 100% de las figuras cantadas que
-  están en los cartones del jugador se marcan solas, sin ningún clic (SC-003); desactivarlo y
-  confirmar que vuelve a requerir clic manual.
-- Terminar una partida y pulsar "Jugar de nuevo": confirmar que la partida vuelve a `espera`, que
-  los créditos gastados en la partida anterior siguen descontados (no se resetean a 2), y que un
-  segundo jugador que intente reiniciar mientras la partida ya está `en_curso` recibe 409
+- Activar el modo automático (`ModoSwitch`) y confirmar visualmente que el knob se mueve
+  limpiamente de un extremo al otro (no se queda "a medias"), y que el 100% de las figuras
+  cantadas que están en los cartones del jugador se marcan solas, sin ningún clic (SC-003);
+  desactivarlo y confirmar que vuelve a requerir clic manual.
+- Terminar una partida y pulsar "Jugar de nuevo": confirmar que la partida vuelve a `espera` y que
+  los créditos de cada jugador se recargan a 2 (no se conserva el remanente, FR-015); confirmar
+  que un jugador que intente reiniciar mientras la partida ya está `en_curso` recibe 409
   `partida_no_finalizada`.
 
 ## Requisitos de accesibilidad a verificar (Principio II)

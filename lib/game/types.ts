@@ -24,6 +24,7 @@ export interface Jugador {
   creditos: number;
   modo: Modo;
   cartones: CartonEnJuego[];
+  cartonesPrevisualizados: number[];
   conectado: boolean;
 }
 
