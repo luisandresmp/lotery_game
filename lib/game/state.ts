@@ -243,11 +243,23 @@ function emitirCuentaRegresiva(segundosRestantes: number): void {
   }, 1000);
 }
 
-export function cambiarModo(playerId: string, modo: Modo): void {
+type ResultadoModo = { ok: true } | { ok: false; error: "partida_no_en_espera" };
+
+/**
+ * El modo (manual/automático) solo se puede elegir antes de que arranque el sorteo — una vez
+ * en curso, cambiar de modo a mitad de partida sería confuso para el resto de la sala, que no
+ * vería reflejado ese cambio de forma predecible. Se valida acá, no solo ocultando el control
+ * en la UI, para que la regla se cumpla incluso si alguien llama la ruta directo (FR-009).
+ */
+export function cambiarModo(playerId: string, modo: Modo): ResultadoModo {
+  if (partida.estado !== "espera") {
+    return { ok: false, error: "partida_no_en_espera" };
+  }
   const jugador = obtenerJugador(playerId);
   if (jugador) {
     jugador.modo = modo;
   }
+  return { ok: true };
 }
 
 type ResultadoMarca =

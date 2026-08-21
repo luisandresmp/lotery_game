@@ -89,13 +89,17 @@ app/
 
 components/
 ├── loteria/
-│   ├── MesaSuperior.tsx          # Fichas ya cantadas + ficha actual
-│   ├── SelectorDeCartones.tsx    # Elegir cartones con créditos disponibles
+│   ├── MesaSuperior.tsx          # Fichas ya cantadas (oculto si aún no salió ninguna)
+│   ├── UltimasFichas.tsx         # Barra flotante con las últimas 3 fichas, visible al scrollear
+│   ├── SelectorDeCartones.tsx    # Elegir cartones con créditos disponibles (grilla uniforme)
 │   ├── Carton.tsx                # Cuadrícula 4x4 de un cartón (memoizado)
-│   ├── ModoSwitch.tsx            # Toggle manual/automático
+│   ├── ModoSwitch.tsx            # Toggle manual/automático (solo visible/aceptado en espera, FR-009)
 │   ├── AnuncioGanador.tsx        # Overlay de fin de partida (familia/abuelo + frase, FR-019/023)
+│   ├── PantallaCultural.tsx      # Pantalla de "Salir": la abuela cuenta la historia de la lotería (FR-025)
 │   ├── CuentaRegresiva.tsx       # Overlay de cuenta regresiva 3-2-1 (FR-018)
-│   └── ListaJugadores.tsx        # Roster de nombres de la sala (FR-020)
+│   ├── NotificacionError.tsx     # Toast de error flotante, se autodescarta a los 4s
+│   └── ListaJugadores.tsx        # Roster de nombres de la sala (FR-020); barra lateral en desktop,
+│                                 # popup con botón "🎴" en mobile (app/page.tsx)
 └── onboarding/
     ├── Onboarding.tsx            # Orquestador del wizard de bienvenida (FR-020–FR-023)
     ├── PantallaBienvenida.tsx    # Niño de bienvenida + formulario de nombre
@@ -112,6 +116,14 @@ lib/
     ├── sorteo.ts                 # Barajado sin repetición + temporizador de sorteo
     ├── victoria.ts                # Detección de patrón ganador (fila/columna/diagonal)
     └── frasesAbuelo.ts            # Dichos venezolanos aleatorios al no ganar (FR-023)
+
+public/
+├── background_main.jpeg          # Fondo de calle colonial venezolana (identidad visual)
+├── logo_loteria.png              # Logo "LOTERÍA" estilo madera, en el header
+├── ninio_bienvenida.png          # Onboarding: pantalla de bienvenida
+├── abuela_reglas.png             # Onboarding: pantalla de reglas; también en PantallaCultural (FR-025)
+├── abuelo_pierde.png             # AnuncioGanador / SimulacionJuego: reacción al no ganar
+└── familia_gana.png              # AnuncioGanador: reacción al ganar (FR-019)
 
 tests/
 └── lib/

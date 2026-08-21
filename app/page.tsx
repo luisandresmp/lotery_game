@@ -323,15 +323,19 @@ export default function Home() {
   const cambiarModo = useCallback(async (modo: Modo) => {
     const playerId = playerIdRef.current;
     if (!playerId) return;
-    dispatch({ type: "modo_local", modo });
     const respuesta = await fetch("/api/game/mode", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ playerId, modo }),
     });
     if (!respuesta.ok) {
-      dispatch({ type: "error", mensaje: "No se pudo cambiar el modo" });
+      dispatch({
+        type: "error",
+        mensaje: "El modo ya no se puede cambiar: la partida ya comenzó.",
+      });
+      return;
     }
+    dispatch({ type: "modo_local", modo });
   }, []);
 
   const registrarNombre = useCallback(async (nombre: string) => {

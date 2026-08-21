@@ -8,7 +8,10 @@ export async function POST(request: NextRequest) {
   const playerId = typeof body.playerId === "string" ? body.playerId : "";
   const modo: Modo = body.modo === "automatico" ? "automatico" : "manual";
 
-  cambiarModo(playerId, modo);
+  const resultado = cambiarModo(playerId, modo);
+  if (!resultado.ok) {
+    return NextResponse.json({ error: resultado.error }, { status: 409 });
+  }
 
   return NextResponse.json({ modo });
 }

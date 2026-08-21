@@ -374,6 +374,68 @@ cartones siguen libres y quién más está jugando, sin necesidad de turnos ni t
 
 ---
 
+## Phase 11: Pulido de UX (mobile), notificaciones, identidad y salida de partida
+
+**Purpose**: Ronda de correcciones reportadas jugando en el celular real: scroll excesivo,
+errores que quedaban pegados en pantalla, tamaños inconsistentes, espacio muerto por bugs de
+layout, y dos pedidos nuevos de producto (logo propio, cierre de partida con contenido cultural).
+Se agrupan acá porque se implementaron sin pasar por `/sd3-engineer-tasks` en su momento — esta
+fase las deja trazables retroactivamente (detectado por `/sd3-qa-analyze`).
+
+- [X] T065 [P] `components/loteria/MesaSuperior.tsx` no renderiza nada mientras
+  `figurasCantadas.length === 0` — evita el bloque vacío "Fichas cantadas (0)" antes de empezar
+- [X] T066 [P] Crear `components/loteria/UltimasFichas.tsx`: barra flotante fija arriba de la
+  pantalla con las últimas 3 fichas cantadas (ícono + nombre), visible mientras
+  `figurasCantadas.length > 0`, para no tener que scrollear a la mesa superior mientras se marca
+- [X] T067 [P] Crear `components/loteria/NotificacionError.tsx`: toast flotante para
+  `estado.error`, se autodescarta a los 4000ms (`setTimeout` + `onDesaparecer`); corrige que la
+  acción `clear_error` del reducer existiera desde antes pero nunca se llamara — el error
+  quedaba pegado en pantalla para siempre
+- [X] T068 **[Corrige FR-009]** En `lib/game/state.ts`: `cambiarModo()` ahora rechaza con
+  `partida_no_en_espera` si `Partida.estado !== "espera"`, en vez de aceptar el cambio siempre;
+  `app/api/game/mode/route.ts` devuelve 409 en ese caso. Antes la restricción solo existía en la
+  UI (el control se ocultaba fuera de "espera") pero la ruta seguía aceptando el cambio si se
+  llamaba directo — inconsistencia real detectada por `/sd3-qa-analyze`, no solo de documentación
+- [X] T069 En `app/page.tsx`: `ModoSwitch` se movió arriba del todo dentro del bloque de
+  `espera` (antes del selector de cartones) y ya no se renderiza fuera de ese estado;
+  `cambiarModo` en el cliente pasa de actualización optimista a esperar la confirmación del
+  servidor antes de reflejar el nuevo modo, y muestra un mensaje claro si la partida ya comenzó
+- [X] T070 [P] En `components/loteria/SelectorDeCartones.tsx`: la grilla pasa de
+  `flex flex-wrap` (ancho variable por botón) a `grid grid-cols-2 sm:grid-cols-5 w-full` — los
+  10 cartones quedan del mismo tamaño, centrados, y usan todo el ancho del contenedor disponible
+- [X] T071 En `app/page.tsx`: corregido bug de layout donde el panel principal tenía `flex-1`
+  dentro de un contenedor con `min-h-screen`, estirándose a toda la altura de pantalla en mobile
+  y dejando espacio vacío debajo del contenido — `flex-1` ahora es `lg:flex-1` (solo aplica en el
+  layout de escritorio, donde sí hace falta al lado del panel de jugadores); grilla de cartones
+  en juego con `justify-center`; botón "Comenzar sorteo" con `self-center`
+- [X] T072 [P] En `app/page.tsx`: el panel de jugadores (`ListaJugadores`) se oculta en mobile
+  (`hidden lg:block`) y se reemplaza por un botón compacto "🎴 {cantidad}" en el header
+  (`lg:hidden`) que abre un popup centrado (overlay + botón "Cerrar") con el mismo contenido —
+  ahorra espacio vertical en pantallas chicas
+- [X] T073 [P] Rename global "Lotería de Animalitos" → "Lotería" en toda la UI (header,
+  onboarding) y en los títulos de los 8 documentos de `specs/001-loteria-animalitos/` (pedido
+  explícito de producto; se conserva el nombre de la carpeta/rama como identificador interno)
+- [X] T074 [P] Agregar `public/logo_loteria.png` (logo tipo madera) y usarlo en el header de
+  `app/page.tsx` vía `next/image`, reemplazando el texto "Lotería"; header rediseñado en dos
+  filas (logo arriba, créditos/botón de sala abajo) para que el logo quede centrado en cualquier
+  ancho de pantalla sin lógica distinta por breakpoint
+- [X] T075 **[FR-025]** Crear `components/loteria/PantallaCultural.tsx`: pantalla de cierre con
+  `abuela_reglas.png` y un texto breve sobre el origen de la lotería en Venezuela, con un botón
+  secundario "Jugar de nuevo"; en `components/loteria/AnuncioGanador.tsx` se agrega el botón
+  "Salir" (junto a "Jugar de nuevo") que la dispara; en `app/page.tsx` nuevo estado local
+  `salioDeLaPartida` con un `useEffect` que lo resetea si otro jugador reinicia la partida
+  mientras el jugador actual está en la pantalla cultural
+- [X] T076 Verificar `tsc`, `next lint`, `vitest run` y `next build` limpios tras toda la ronda;
+  confirmar contra el servidor que `POST /api/game/mode` devuelve 409 `partida_no_en_espera`
+  cuando se llama con la partida `en_curso`
+
+**Checkpoint**: la app se usa cómodo en celular real sin scroll excesivo ni espacio muerto; los
+errores ya no quedan pegados; el modo de marcado queda realmente fijo una vez que arranca el
+sorteo (no solo en la UI); terminar una partida ofrece salida con contenido cultural además de
+jugar de nuevo; identidad visual con logo propio.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

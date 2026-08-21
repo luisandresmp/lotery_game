@@ -131,3 +131,30 @@ previsualización ya era, de por sí, una acción libre en cualquier momento (FR
   caso de alguien que previsualiza y se queda pensando, pero añade otro temporizador más al
   sistema (que ya tiene el del sorteo y el de la cuenta regresiva) por un problema menor; se
   descarta por ahora y queda como posible mejora futura si en la práctica genera fricción real.
+
+## Decisión 7: Auto-descarte fijo en las notificaciones de error (trade-off de accesibilidad)
+
+**Decision**: `components/loteria/NotificacionError.tsx` muestra el mensaje de error como un
+toast flotante que se autodescarta a los 4000ms fijos, sin control para pausarlo o extenderlo.
+
+**Rationale**: Antes de este componente, los errores quedaban pegados en pantalla para siempre
+(un `clear_error` que nunca se disparaba) — el pedido explícito fue que "aparezca y luego
+desaparezca". Un timer fijo es la solución más simple posible (Principio I) y resuelve el
+problema real reportado.
+
+**Trade-off aceptado, no resuelto**: 4 segundos fijos, sin pausa al pasar el mouse/foco ni forma
+de reabrir el último error, es un riesgo real de accesibilidad (en la línea de WCAG 2.2.1 "Timing
+Adjustable") para quien necesite más tiempo — lectura lenta, lectores de pantalla que recién
+empiezan a anunciar el `role="alert"` cuando el usuario ya se distrajo, etc. Se acepta
+conscientemente para esta versión de prueba porque los errores que dispara (`carton_ocupado`,
+`figura_no_cantada`, `creditos_insuficientes`, etc.) no son bloqueantes ni destructivos — el
+jugador simplemente reintenta la acción y ve el mismo tipo de error si vuelve a aplicar.
+
+**Alternatives considered**:
+- **Pausar el timer con `onMouseEnter`/`onFocus`**: mitiga el problema para quien pueda
+  interactuar con el toast antes de que desaparezca, pero no ayuda a lectores de pantalla que no
+  llegan a tiempo a menos que también se enganche `aria-live` con cuidado extra; queda como
+  mejora candidata si en el uso real resulta molesto.
+- **Sin auto-descarte, con botón "Cerrar" manual**: más accesible en el sentido estricto, pero
+  vuelve a requerir una acción del jugador para algo que hoy se resuelve solo — se descarta
+  porque el pedido explícito fue justamente evitar que quedara "fijo" en pantalla.

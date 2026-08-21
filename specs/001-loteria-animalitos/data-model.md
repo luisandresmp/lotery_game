@@ -55,7 +55,7 @@ Instancia de un `Cartón` en poder de un `Jugador` dentro de la `Partida` actual
 | `id` | `string` (UUID de cliente) | Ver research.md, Decisión 5. |
 | `nombre` | `string \| null` | `null` hasta que el jugador pasa por el registro "soft" del onboarding (`POST /api/game/name`, FR-020). Solo en memoria, nunca en base de datos. |
 | `creditos` | `number` | Inicia en `2` (FR-003). No baja de 0. Se recarga a `2` al finalizar cada partida (FR-015, versión de prueba). |
-| `modo` | `"manual" \| "automatico"` | Inicia en `"manual"`. Cambiable en cualquier momento (FR-009). |
+| `modo` | `"manual" \| "automatico"` | Inicia en `"manual"`. **[Modificado]** Solo se puede cambiar mientras `Partida.estado === "espera"` (FR-009) — `cambiarModo()` en `lib/game/state.ts` valida esto server-side, no solo la UI. |
 | `cartonesPrevisualizados` | `number[]` | IDs de cartón que el jugador está considerando mientras la partida está en `"espera"`. Gratis y libremente editable (FR-002); no descuenta créditos. Solo tiene sentido durante `"espera"`. |
 | `cartones` | `CartonEnJuego[]` | Cartones **en juego** reales, con sus marcas. Vacío hasta que `POST /api/game/start` convierte `cartonesPrevisualizados` en `cartones` (FR-004, FR-017). |
 | `conectado` | `boolean` | `false` mientras la conexión SSE está caída (edge case de desconexión). Lo actualiza la propia ruta `GET /api/game/stream` al abrir/cerrar la conexión (ver contracts/api.md). |

@@ -43,28 +43,33 @@ detecta la victoria al completarse el patrón.
 
 ### User Story 2 - Alternar entre marcado manual y automático (Priority: P2)
 
-Un jugador activa un switch/toggle para que sus cartones se marquen automáticamente cada vez que
-una figura presente en ellos es cantada, sin necesidad de hacer clic. El jugador puede alternar
-entre modo manual y automático en cualquier momento de la partida.
+Antes de que empiece el sorteo, un jugador activa un switch/toggle para que sus cartones se
+marquen automáticamente cada vez que una figura presente en ellos sea cantada, sin necesidad de
+hacer clic. **[Modificado]** Esta elección se hace mientras la partida está en espera; una vez
+que arranca el sorteo, el modo elegido queda fijo para el resto de esa partida — no hay forma de
+cambiarlo a mitad de juego (evita confusiones sobre qué está pasando con las marcas del jugador
+a mitad de partida).
 
 **Why this priority**: Mejora la experiencia (menos posibilidad de perder por descuido) pero no
 es indispensable para que el juego funcione — el modo manual (US1) ya es un producto jugable
 completo.
 
-**Independent Test**: Con una partida en curso, activar el switch de modo automático y verificar
-que las figuras cantadas se marcan solas en los cartones del jugador sin interacción adicional;
-desactivarlo y verificar que vuelve a requerir clic manual.
+**Independent Test**: Antes de comenzar el sorteo, activar el switch de modo automático,
+comenzar la partida y verificar que las figuras cantadas se marcan solas en los cartones del
+jugador sin interacción adicional, y que el control para cambiar de modo ya no está disponible
+mientras la partida esté en curso.
 
 **Acceptance Scenarios**:
 
-1. **Given** un jugador con el modo automático activado, **When** la mesa superior canta una
-   figura presente en uno de sus cartones, **Then** esa figura se marca automáticamente sin que
-   el jugador haga clic.
-2. **Given** una partida en curso en modo manual con algunas figuras ya marcadas, **When** el
-   jugador activa el modo automático, **Then** las marcas manuales previas se conservan y las
-   figuras cantadas a partir de ese momento se marcan solas.
-3. **Given** el modo automático activado, **When** el jugador lo desactiva, **Then** las figuras
-   que salgan cantadas a partir de ese momento requieren clic manual para marcarse.
+1. **Given** un jugador con el modo automático activado antes de comenzar, **When** la mesa
+   superior canta una figura presente en uno de sus cartones, **Then** esa figura se marca
+   automáticamente sin que el jugador haga clic.
+2. **Given** una partida todavía en espera, **When** el jugador cambia entre modo manual y
+   automático varias veces, **Then** el sistema acepta el cambio cada vez, porque la partida
+   aún no comenzó.
+3. **Given** una partida ya en curso, **When** el jugador intenta cambiar de modo (incluyendo
+   una llamada directa a la API), **Then** el sistema rechaza el cambio y el modo permanece el
+   que estaba activo al comenzar el sorteo.
 
 ---
 
@@ -143,8 +148,12 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
   la misma partida.
 - **FR-008**: En modo manual, el sistema MUST permitir marcar en un cartón únicamente figuras
   que ya hayan sido cantadas por la mesa superior, mediante clic/tap del jugador.
-- **FR-009**: El sistema MUST ofrecer un control (switch/toggle) por jugador para alternar entre
-  modo de marcado manual y modo de marcado automático en cualquier momento de la partida.
+- **FR-009**: **[Modificado]** El sistema MUST ofrecer un control (switch/toggle) por jugador
+  para elegir entre modo de marcado manual y modo de marcado automático **antes** de que
+  comience el sorteo (mientras la partida está en `espera`). Una vez que el sorteo arrancó, el
+  sistema MUST impedir cambiar de modo — ni ocultando el control en la interfaz ni aceptando el
+  cambio del lado del servidor si se invoca directamente. Reemplaza el requisito original de
+  "en cualquier momento de la partida".
 - **FR-010**: En modo automático, el sistema MUST marcar automáticamente en los cartones del
   jugador cualquier figura cantada que esté presente en ellos, sin requerir clic.
 - **FR-011**: El sistema MUST detectar cuándo un cartón completa el patrón de victoria — definido
@@ -201,6 +210,13 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
   real; el sistema MUST mostrar a todos los jugadores, al instante, qué cartones ya están tomados
   y por quién, para que puedan elegir entre los que sigan libres. Esto reemplaza la asunción
   original de que los cartones eran plantillas compartidas sin exclusividad (ver Assumptions).
+- **FR-025**: Al finalizar una partida, además de "Jugar de nuevo" (FR-016), el sistema MUST
+  ofrecer una opción "Salir" que lleve al jugador a una pantalla de cierre con contenido
+  cultural/histórico sobre la tradición de la lotería venezolana (narrado por el mismo personaje
+  que explica las reglas en el onboarding, FR-021). Esa pantalla de cierre MUST incluir también
+  un botón secundario, visualmente más chico que la opción principal, para volver a jugar por si
+  el jugador cambia de idea, sin tener que pasar de nuevo por "Jugar de nuevo" en el anuncio de
+  ganador.
 
 ### Key Entities
 

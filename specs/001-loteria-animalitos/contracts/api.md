@@ -147,7 +147,7 @@ producto para esta fase, ver spec.md FR-015.
 
 Registro "soft" del nombre del jugador (FR-020): vive únicamente en memoria del servidor, igual
 que el resto del estado de la partida — no hay base de datos. Sirve solo para que los demás
-jugadores de la sala sepan quién está jugando (ver evento `sala_jugadores` abajo). Se llama una
+jugadores de la sala sepan quién está jugando (ver evento `sala_estado` abajo). Se llama una
 vez, al final de la pantalla de bienvenida del onboarding.
 
 **Request body**:
@@ -168,7 +168,9 @@ vez, al final de la pantalla de bienvenida del onboarding.
 
 ## `POST /api/game/mode`
 
-Alterna el modo de marcado del jugador.
+**[Modificado]** Elige el modo de marcado del jugador (manual o automático) — solo mientras la
+partida está en `espera` (FR-009). Ya no se puede llamar mientras la partida está `en_curso` ni
+`finalizada`; esto se valida en el servidor, no solo ocultando el control en la UI.
 
 **Request body**:
 ```json
@@ -178,6 +180,11 @@ Alterna el modo de marcado del jugador.
 **Response 200**:
 ```json
 { "modo": "automatico" }
+```
+
+**Response 409** (la partida ya no está en `espera`):
+```json
+{ "error": "partida_no_en_espera" }
 ```
 
 ## `GET /api/game/stream` (Server-Sent Events)
