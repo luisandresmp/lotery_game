@@ -60,4 +60,6 @@ export interface Partida {
   bolsa: BolsaDeFichas;
   intervaloSorteoMs: number;
   ganadores: Ganador[];
+  premioTotal: number;
+  premioPorGanador: number;
 }

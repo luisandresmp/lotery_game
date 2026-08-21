@@ -54,7 +54,7 @@ Instancia de un `Cartón` en poder de un `Jugador` dentro de la `Partida` actual
 |-------|------|-------|
 | `id` | `string` (UUID de cliente) | Ver research.md, Decisión 5. |
 | `nombre` | `string \| null` | `null` hasta que el jugador pasa por el registro "soft" del onboarding (`POST /api/game/name`, FR-020). Solo en memoria, nunca en base de datos. |
-| `creditos` | `number` | Inicia en `2` (FR-003). No baja de 0. Se recarga a `2` al finalizar cada partida (FR-015, versión de prueba). |
+| `creditos` | `number` | Inicia en `2` (FR-003). No baja de 0. Nunca queda por debajo de 2 al empezar una partida nueva, pero puede subir por encima de 2 y quedarse ahí si el jugador ganó un premio (FR-015/FR-026, versión de prueba). |
 | `modo` | `"manual" \| "automatico"` | Inicia en `"manual"`. **[Modificado]** Solo se puede cambiar mientras `Partida.estado === "espera"` (FR-009) — `cambiarModo()` en `lib/game/state.ts` valida esto server-side, no solo la UI. |
 | `cartonesPrevisualizados` | `number[]` | IDs de cartón que el jugador está considerando mientras la partida está en `"espera"`. Gratis y libremente editable (FR-002); no descuenta créditos. Solo tiene sentido durante `"espera"`. |
 | `cartones` | `CartonEnJuego[]` | Cartones **en juego** reales, con sus marcas. Vacío hasta que `POST /api/game/start` convierte `cartonesPrevisualizados` en `cartones` (FR-004, FR-017). |
@@ -68,11 +68,15 @@ otro `Jugador` de la sala ya tenga ese `cartonId` en su propio `cartonesPrevisua
 instante para el resto de la sala. Recién cuando
 se llama `POST /api/game/start`, por cada id en `cartonesPrevisualizados` de cada jugador de la
 sala: `creditos -= 1`, se agrega un `CartonEnJuego` a `cartones`, y `cartonesPrevisualizados` se
-vacía. No hay flujo para "devolver" un crédito una vez comprometido (fuera de alcance:
-compra/otorgamiento de créditos). **Versión de prueba**: al volver a `espera` tras
-`POST /api/game/restart`, `creditos` se reinicia a `2` (no persiste el remanente) y tanto
-`cartones` como `cartonesPrevisualizados` se vacían — la instancia de `Jugador` se conserva
-(mismo `id`), solo se resetean estos tres campos.
+vacía. No hay flujo para "devolver" un crédito por deseleccionar (fuera de alcance: compra de
+créditos) — pero sí hay una forma de ganar más, ver FR-026 más abajo.
+
+**[Modificado]** Al volver a `espera` tras `POST /api/game/restart`: `creditos` pasa a
+`Math.max(creditos, 2)` — nunca baja de 2 (siempre se puede seguir jugando, versión de prueba),
+pero **no pisa** un saldo mayor si el jugador venía de ganar un premio (FR-026); antes se
+reiniciaba siempre a 2 en punto, lo que habría vaciado cualquier premio ganado apenas terminada
+esa partida. `cartones` y `cartonesPrevisualizados` se vacían igual que antes — la instancia de
+`Jugador` se conserva (mismo `id`), solo se resetean estos campos.
 
 ## JugadorSala
 
@@ -118,6 +122,20 @@ completo — ninguna figura se canta dos veces (Edge Cases, spec.md).
 | `bolsa` | `BolsaDeFichas` | Solo existe/tiene sentido mientras `estado !== "espera"`. |
 | `intervaloSorteoMs` | `number` | Fijo, ej. `4000` (ver research.md — valor por defecto documentado como supuesto en spec.md). |
 | `ganadores` | `{ jugadorId: string; cartonId: number }[]` | Vacío hasta `estado === "finalizada"`; puede tener más de un elemento (empate, Edge Cases). |
+| `premioTotal` | `number` | `0` hasta `estado === "finalizada"` con `ganadores.length > 0`. Es la suma de `cartones.length` de **todos** los jugadores de la sala en ese momento (FR-026). |
+| `premioPorGanador` | `number` | `Math.floor(premioTotal / cantidadDeGanadoresÚnicos)`. El resto de esa división (si no es exacta) no se guarda en ningún lado — "se lo queda la casa", no hay cuenta de banca real. |
+
+### Reparto del premio (FR-026)
+
+Al llamar `finalizarPartida(ganadores)` con `ganadores.length > 0`, antes de emitir el evento
+`partida_finalizada`:
+
+1. `premioTotal = Σ cartones.length` de todos los `Jugador` de `partida.jugadores`.
+2. `ganadoresÚnicos = jugadores distintos en ganadores` (por si un mismo jugador ganó con más de
+   un `CartonEnJuego` propio en el mismo tick — cuenta una sola vez, no se le paga doble).
+3. `premioPorGanador = Math.floor(premioTotal / ganadoresÚnicos.length)`.
+4. A cada jugador en `ganadoresÚnicos`: `jugador.creditos += premioPorGanador`, y se le emite
+   un evento privado `creditos_actualizados` con su nuevo saldo (ver contracts/api.md).
 
 ### Transiciones de Estado
 

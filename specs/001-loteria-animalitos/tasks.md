@@ -436,6 +436,41 @@ jugar de nuevo; identidad visual con logo propio.
 
 ---
 
+## Phase 12: Premio en créditos al ganar (FR-026)
+
+**Purpose**: Probado en producción (Render) con 4 sesiones simultáneas, salió un empate real
+entre 2 jugadores — a partir de ahí se decidió el mecanismo de premio: el ganador (o los
+ganadores, si empatan) se lleva créditos del pozo total de cartones en juego esa partida, dividido
+en partes iguales si hay empate, con el resto sin repartir si la división no es exacta.
+
+- [X] T077 [P] En `lib/game/types.ts`: `Partida.premioTotal` y `Partida.premioPorGanador`
+  (ambos en `0` hasta que la partida termina con al menos un ganador)
+- [X] T078 En `lib/game/state.ts`: `finalizarPartida()` calcula el pozo (suma de
+  `cartones.length` de todos los jugadores de la sala), lo divide entre los jugadores ganadores
+  **únicos** (`Math.floor`, sin repartir el resto), suma el premio a `jugador.creditos` de cada
+  ganador, y le emite `creditos_actualizados` de forma privada; el evento `partida_finalizada`
+  ahora viaja con `premioTotal` y `premioPorGanador`
+- [X] T079 **[Corrige FR-015]** En `lib/game/state.ts`: `reiniciarPartida()` deja de pisar
+  `creditos` a 2 siempre — ahora es `Math.max(creditos, 2)`, así el piso de "siempre se puede
+  seguir jugando" se mantiene pero un premio ganado no se pierde al reiniciar; emite
+  `creditos_actualizados` a cada jugador con su saldo final
+- [X] T080 [P] En `app/page.tsx`: nuevo estado `premioPorGanador`; nueva acción de reducer
+  `creditos_actualizados` (listener SSE nuevo) que actualiza `estado.creditos` sin que el
+  jugador tenga que hacer una acción propia; `partida_finalizada`/`estado_inicial` ahora
+  incluyen el premio
+- [X] T081 [P] En `components/loteria/AnuncioGanador.tsx`: nuevo prop `premioPorGanador` —
+  muestra "Te llevaste X créditos" (o el mensaje de empate con la cantidad de ganadores) cuando
+  el jugador local ganó y hubo premio
+- [X] T082 Verificar manualmente contra `next dev` con dos jugadores reales en modo automático:
+  premio repartido correctamente en un empate real (`ganadores.length` > 1 con distintos
+  `jugadorId`), y que el saldo por encima de 2 **se conserva** después de `POST /api/game/restart`
+  (antes se perdía, ver T079)
+
+**Checkpoint**: ganar una partida ahora tiene una recompensa real en créditos; perder no
+descuenta nada extra; el saldo ganado sobrevive a reiniciar la partida.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

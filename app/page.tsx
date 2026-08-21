@@ -36,6 +36,7 @@ interface EstadoUI {
   partidaEstado: PartidaEstado;
   modo: Modo;
   ganadores: Ganador[] | null;
+  premioPorGanador: number;
   cuentaRegresiva: number | null;
   salaJugadores: JugadorSala[];
   cartonesOcupados: CartonOcupado[];
@@ -54,6 +55,7 @@ type Accion =
         partidaEstado: PartidaEstado;
         modo: Modo;
         ganadores: Ganador[];
+        premioPorGanador: number;
         salaJugadores: JugadorSala[];
         cartonesOcupados: CartonOcupado[];
       };
@@ -61,10 +63,14 @@ type Accion =
   | { type: "ficha_cantada"; payload: { figuraId: string; totalCantadas: number } }
   | { type: "marca_actualizada"; payload: { cartonId: number; celda: number; marcada: boolean } }
   | { type: "partida_estado"; payload: { estado: PartidaEstado } }
-  | { type: "partida_finalizada"; payload: { ganadores: Ganador[] } }
+  | {
+      type: "partida_finalizada";
+      payload: { ganadores: Ganador[]; premioTotal: number; premioPorGanador: number };
+    }
   | { type: "cuenta_regresiva"; payload: { segundos: number } }
   | { type: "previsualizacion_actualizada"; payload: { creditos: number; cartonesSeleccionados: number[] } }
   | { type: "cartones_confirmados"; payload: { creditos: number; cartonesSeleccionados: number[] } }
+  | { type: "creditos_actualizados"; payload: { creditos: number } }
   | {
       type: "sala_estado";
       payload: { jugadores: JugadorSala[]; cartonesOcupados: CartonOcupado[] };
@@ -82,6 +88,7 @@ const estadoInicial: EstadoUI = {
   partidaEstado: "espera",
   modo: "manual",
   ganadores: null,
+  premioPorGanador: 0,
   cuentaRegresiva: null,
   salaJugadores: [],
   cartonesOcupados: [],
@@ -102,6 +109,8 @@ function reducer(estado: EstadoUI, accion: Accion): EstadoUI {
         partidaEstado: accion.payload.partidaEstado,
         modo: accion.payload.modo,
         ganadores: accion.payload.partidaEstado === "finalizada" ? accion.payload.ganadores : null,
+        premioPorGanador:
+          accion.payload.partidaEstado === "finalizada" ? accion.payload.premioPorGanador : 0,
         salaJugadores: accion.payload.salaJugadores,
         cartonesOcupados: accion.payload.cartonesOcupados,
       };
@@ -136,6 +145,7 @@ function reducer(estado: EstadoUI, accion: Accion): EstadoUI {
         ...estado,
         partidaEstado: "finalizada",
         ganadores: accion.payload.ganadores,
+        premioPorGanador: accion.payload.premioPorGanador,
         cuentaRegresiva: null,
       };
     case "cuenta_regresiva":
@@ -162,6 +172,8 @@ function reducer(estado: EstadoUI, accion: Accion): EstadoUI {
         salaJugadores: accion.payload.jugadores,
         cartonesOcupados: accion.payload.cartonesOcupados,
       };
+    case "creditos_actualizados":
+      return { ...estado, creditos: accion.payload.creditos };
     case "modo_local":
       return { ...estado, modo: accion.modo };
     case "error":
@@ -253,6 +265,12 @@ export default function Home() {
       stream.addEventListener("sala_estado", (evento) => {
         dispatch({
           type: "sala_estado",
+          payload: JSON.parse((evento as MessageEvent).data),
+        });
+      });
+      stream.addEventListener("creditos_actualizados", (evento) => {
+        dispatch({
+          type: "creditos_actualizados",
           payload: JSON.parse((evento as MessageEvent).data),
         });
       });
@@ -479,6 +497,7 @@ export default function Home() {
         ) : (
           <AnuncioGanador
             ganadores={estado.ganadores}
+            premioPorGanador={estado.premioPorGanador}
             playerId={estado.playerId}
             onJugarDeNuevo={jugarDeNuevo}
             onSalir={() => setSalioDeLaPartida(true)}

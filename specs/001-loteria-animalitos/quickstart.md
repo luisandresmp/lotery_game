@@ -35,11 +35,14 @@
 5. Con el `ModoSwitch` en automático, las celdas se marcan solas al recibir `ficha_cantada` sin
    ninguna llamada extra del jugador (el servidor auto-marca y emite `marca_actualizada`).
 6. Cuando algún `CartonEnJuego` completa fila/columna/diagonal, el servidor detiene el sorteo,
-   emite `partida_finalizada` a todos, y el `AnuncioGanador` se muestra en pantalla — con la
-   familia festejando si el jugador local ganó, o el abuelo con un dicho si no le tocó ganar.
+   reparte el premio en créditos (FR-026: el total de cartones en juego esa partida, dividido
+   entre los ganadores si hay empate), emite `partida_finalizada` a todos, y el `AnuncioGanador`
+   se muestra en pantalla — con la familia festejando y el monto ganado si el jugador local
+   ganó, o el abuelo con un dicho si no le tocó ganar.
 7. Cualquier jugador puede pulsar "Jugar de nuevo" en el `AnuncioGanador`, lo que llama a
    `POST /api/game/restart` (FR-016) y devuelve a todos a la pantalla de selección de cartones
-   (paso 2) con los créditos de cada jugador recargados a 2 (FR-015, versión de prueba).
+   (paso 2); el saldo de cada jugador nunca queda por debajo de 2, pero si ganó un premio en
+   esta partida, lo conserva (FR-015/FR-026, versión de prueba).
 
 ## Verificación manual
 
@@ -57,15 +60,23 @@
   secuencia de `ficha_cantada` al mismo tiempo (SC-002).
 - Intentar marcar una figura no cantada aún → debe rechazarse (409 `figura_no_cantada`).
 - Provocar un empate (dos jugadores completan patrón con la misma ficha) → `partida_finalizada`
-  debe listar ambos jugadores como ganadores.
+  debe listar ambos jugadores como ganadores, con `premioTotal` = suma de todos los cartones en
+  juego esa partida y `premioPorGanador` = esa suma dividida entre 2 (división entera).
+- Un jugador con 1 cartón en juego gana solo → confirmar que su saldo sube en `premioTotal`
+  créditos (el pozo completo, no solo el suyo) vía el evento privado `creditos_actualizados`,
+  sin que el jugador tenga que hacer ninguna acción para verlo reflejado.
 - Activar el modo automático (`ModoSwitch`) y confirmar visualmente que el knob se mueve
   limpiamente de un extremo al otro (no se queda "a medias"), y que el 100% de las figuras
   cantadas que están en los cartones del jugador se marcan solas, sin ningún clic (SC-003);
   desactivarlo y confirmar que vuelve a requerir clic manual.
-- Terminar una partida y pulsar "Jugar de nuevo": confirmar que la partida vuelve a `espera` y que
-  los créditos de cada jugador se recargan a 2 (no se conserva el remanente, FR-015); confirmar
-  que un jugador que intente reiniciar mientras la partida ya está `en_curso` recibe 409
-  `partida_no_finalizada`.
+- Terminar una partida y pulsar "Jugar de nuevo": confirmar que la partida vuelve a `espera`;
+  un jugador que perdió y quedó con menos de 2 créditos sube al piso de 2, pero un jugador que
+  ganó un premio y quedó con más de 2 **conserva** ese saldo mayor (FR-015/FR-026 — antes se
+  pisaba todo a 2, perdiendo cualquier premio); confirmar que un jugador que intente reiniciar
+  mientras la partida ya está `en_curso` recibe 409 `partida_no_finalizada`.
+- Con la partida ya `en_curso`, intentar llamar `POST /api/game/mode` (directo, sin pasar por la
+  UI) → debe rechazarse con 409 `partida_no_en_espera` (FR-009); el modo elegido antes de
+  empezar debe quedar fijo el resto de la partida.
 
 ## Requisitos de accesibilidad a verificar (Principio II)
 

@@ -169,11 +169,13 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
   aparición de fichas de forma completamente automática mediante un temporizador (una ficha
   nueva cada cierto intervalo fijo de tiempo), sin depender de que una persona cante las fichas
   manualmente como en la versión física del juego.
-- **FR-015**: **[Modificado — versión de prueba]** El sistema MUST recargar el saldo de créditos
-  de cada jugador a 2 al finalizar cada partida (por victoria o por agotarse la bolsa), en vez de
-  conservar el remanente. Esta es una decisión explícita para esta fase de pruebas, ya que no hay
-  forma de comprar ni ganar créditos todavía (ver Assumptions); reemplaza el requisito original de
-  "persistir el saldo entre partidas".
+- **FR-015**: **[Modificado por segunda vez — ver FR-026]** El sistema MUST asegurar que el saldo
+  de créditos de cada jugador nunca sea menor a 2 al empezar una partida nueva (versión de
+  prueba: siempre se puede seguir jugando). Esto **NO MUST** pisar créditos ganados: si un
+  jugador terminó la partida anterior con más de 2 créditos (por ejemplo, por haber ganado un
+  premio, FR-026), MUST conservar ese saldo mayor al empezar la siguiente. Reemplaza la versión
+  anterior de este requisito, que recargaba el saldo a 2 siempre — eso habría vaciado cualquier
+  premio apenas terminada la partida en la que se ganó.
 - **FR-016**: Al finalizar una partida (por victoria de uno o más jugadores, o por agotarse la
   bolsa de fichas sin ganador), el sistema MUST permitir iniciar una nueva partida en la misma
   sala pública, con una nueva bolsa de fichas completa y con los créditos de cada jugador
@@ -217,6 +219,19 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
   un botón secundario, visualmente más chico que la opción principal, para volver a jugar por si
   el jugador cambia de idea, sin tener que pasar de nuevo por "Jugar de nuevo" en el anuncio de
   ganador.
+- **FR-026**: Cuando una partida termina con uno o más ganadores, el sistema MUST repartir un
+  premio en créditos entre ellos, calculado así:
+  - El **premio total** MUST ser igual a la cantidad total de cartones en juego en esa partida,
+    sumando los cartones de **todos** los jugadores (no solo de los ganadores) — 1 cartón en
+    juego equivale a 1 crédito ya gastado por ese jugador al comenzar el sorteo (FR-004).
+  - Si hay un único jugador ganador, MUST llevarse el premio total completo.
+  - Si hay un empate entre varios jugadores, el premio total MUST dividirse en partes iguales
+    entre ellos usando división entera (redondeo hacia abajo). Si la división no es exacta, el
+    resto MUST quedar sin repartir ("se lo queda la casa") — no hay una cuenta de banca real que
+    lo acumule en esta versión, ese resto simplemente no se asigna a ningún jugador.
+  - Si nadie completa el patrón de victoria (bolsa agotada), no hay premio que repartir.
+  - El sistema MUST notificar a cada jugador ganador su nuevo saldo de créditos (incluyendo el
+    premio) sin que tenga que refrescar la página ni volver a hacer una acción propia.
 
 ### Key Entities
 
@@ -232,7 +247,8 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
   visual.
 - **Partida**: Una instancia de juego en curso. Atributos clave: identificador, estado (en
   espera / en curso / finalizada), lista de jugadores participantes, secuencia de fichas ya
-  cantadas, ficha actual, ganador(es) cuando finaliza.
+  cantadas, ficha actual, ganador(es) cuando finaliza, y el premio total/por-ganador repartido
+  al finalizar (FR-026).
 - **Bolsa de Fichas**: Conjunto de figuras disponibles para sortear dentro de una partida
   específica, del cual se van retirando fichas sin repetición a medida que se cantan.
 
@@ -264,17 +280,20 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
 - Un cartón seleccionado y pagado con crédito pertenece al jugador únicamente durante esa
   partida; no hay evidencia en la descripción de que los cartones se conserven como propiedad
   permanente entre partidas distintas.
-- La compra de créditos adicionales y el otorgamiento de créditos por victoria quedan **fuera de
-  alcance** de esta primera versión. En su lugar, y como pedido explícito para esta fase de
-  pruebas, el saldo se recarga a 2 créditos automáticamente al finalizar cada partida (FR-015) —
-  no hay noción de "quedarse sin poder jugar más" dentro de una misma sesión.
+- **[Reemplazado por FR-026]** La compra de créditos adicionales sigue **fuera de alcance** de
+  esta primera versión, pero el otorgamiento de créditos por victoria **sí** se implementó: el
+  ganador (o los ganadores, repartido) se lleva un premio en créditos igual al total de cartones
+  en juego esa partida. Además, el saldo nunca baja de 2 créditos al empezar una partida nueva
+  (FR-015) — no hay noción de "quedarse sin poder jugar más" dentro de una misma sesión, pero
+  ahora sí hay una razón real para acumular más de 2: ganar.
 - No se especificó un límite máximo de jugadores por partida; se asume que el sistema debe
   soportar al menos un pequeño grupo (orden de 2 a 10 jugadores) de forma simultánea para la
   primera versión, sin límite estricto definido en esta especificación.
 - No se especificó un sistema de cuentas/autenticación persistente; el saldo de créditos y los
   cartones seleccionados no necesitan persistir entre visitas futuras del jugador (fuera de
-  alcance para esta versión), y ni siquiera persisten entre partidas dentro de la misma sesión
-  (FR-015, recarga a 2 créditos por partida).
+  alcance para esta versión). Dentro de la misma sesión, los cartones nunca persisten entre
+  partidas, pero el saldo de créditos **sí** puede acumularse de una partida a otra si el
+  jugador va ganando (FR-015/FR-026) — solo se garantiza un piso de 2, no un techo.
 - El intervalo exacto del temporizador de sorteo (cada cuántos segundos sale una ficha nueva) no
   fue especificado; se asume un valor fijo razonable (del orden de 3 a 5 segundos) que permita a
   los jugadores marcar sus cartones a tiempo, ajustable en configuración durante el diseño.

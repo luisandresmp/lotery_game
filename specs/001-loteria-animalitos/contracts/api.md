@@ -134,9 +134,10 @@ partida todavía en curso.
 { "partidaEstado": "espera" }
 ```
 Todos los jugadores reciben además el evento `partida_estado` por SSE (ver abajo) para que su UI
-vuelva a la pantalla de selección de cartones. **Versión de prueba**: el saldo de créditos de
-cada jugador se recarga a 2 en cada reinicio (no persiste el remanente) — decisión explícita del
-producto para esta fase, ver spec.md FR-015.
+vuelva a la pantalla de selección de cartones. **[Modificado]** Versión de prueba: el saldo de
+créditos de cada jugador nunca queda por debajo de 2 en cada reinicio, pero **no** se pisa un
+saldo mayor si el jugador ganó un premio en la partida anterior (FR-015/FR-026) — cada jugador
+recibe su saldo actualizado de forma privada por el evento `creditos_actualizados` (ver abajo).
 
 **Response 409** (la partida actual no está finalizada):
 ```json
@@ -207,17 +208,20 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
     "partidaEstado": "en_curso",
     "modo": "manual",
     "ganadores": [],
+    "premioTotal": 0,
+    "premioPorGanador": 0,
     "salaJugadores": [{ "id": "uuid", "nombre": "María", "cantidadCartones": 1 }],
     "cartonesOcupados": [{ "cartonId": 3, "jugadorId": "uuid", "nombre": "María" }]
   }
   ```
   `ganadores` solo trae contenido cuando `partidaEstado` es `"finalizada"` — cubre el caso de
-  reconectarse después de que la partida ya terminó. `cartonesPrevisualizados` solo tiene sentido
-  mientras `partidaEstado` es `"espera"`. `salaJugadores` es el roster de jugadores con nombre ya
-  registrado (FR-020) — solo incluye a quienes ya pasaron por `POST /api/game/name`.
-  `cartonesOcupados` lista, para **todos** los jugadores de la sala (no solo el propio), qué
-  cartones ya están tomados (previsualizados o en juego) y por quién — es lo que permite pintar
-  como no disponibles los cartones que ya eligió otro jugador (FR-024).
+  reconectarse después de que la partida ya terminó; `premioTotal`/`premioPorGanador` viajan
+  junto con `ganadores` (FR-026), también en `0` fuera de `"finalizada"`. `cartonesPrevisualizados`
+  solo tiene sentido mientras `partidaEstado` es `"espera"`. `salaJugadores` es el roster de
+  jugadores con nombre ya registrado (FR-020) — solo incluye a quienes ya pasaron por
+  `POST /api/game/name`. `cartonesOcupados` lista, para **todos** los jugadores de la sala (no
+  solo el propio), qué cartones ya están tomados (previsualizados o en juego) y por quién — es lo
+  que permite pintar como no disponibles los cartones que ya eligió otro jugador (FR-024).
 - `ficha_cantada` — nueva figura sorteada.
   ```json
   { "figuraId": "chivo", "totalCantadas": 12 }
@@ -257,9 +261,24 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
   ```json
   { "estado": "en_curso" }
   ```
-- `partida_finalizada` — fin de partida con ganador(es) o sin ellos.
+- `partida_finalizada` — fin de partida con ganador(es) o sin ellos. **[Modificado]** Ahora
+  incluye el premio repartido (FR-026): `premioTotal` es la suma de cartones en juego de toda la
+  sala, `premioPorGanador` es lo que le tocó a **cada** jugador ganador (ya dividido si hubo
+  empate; ambos en `0` si `ganadores` viene vacío).
   ```json
-  { "ganadores": [{ "jugadorId": "uuid", "cartonId": 3 }] }
+  {
+    "ganadores": [{ "jugadorId": "uuid", "cartonId": 3 }],
+    "premioTotal": 8,
+    "premioPorGanador": 8
+  }
+  ```
+- `creditos_actualizados` — se emite de forma **privada** a un jugador cada vez que su saldo
+  cambia sin que él mismo lo haya pedido: al cobrar un premio (FR-026, dentro de
+  `partida_finalizada`) y al recargarse el piso mínimo tras `POST /api/game/restart` (FR-015).
+  No reemplaza a `cartones_confirmados` — ese sigue siendo el evento para cuando el propio
+  jugador comprometió previsualización al comenzar el sorteo.
+  ```json
+  { "creditos": 5 }
   ```
 
 El cliente MUST reconectar automáticamente ante corte de conexión (comportamiento nativo de

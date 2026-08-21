@@ -17,6 +17,8 @@ function crearPartida(): Partida {
     bolsa: { figurasRestantes: [], figurasCantadas: [] },
     intervaloSorteoMs: INTERVALO_SORTEO_MS,
     ganadores: [],
+    premioTotal: 0,
+    premioPorGanador: 0,
   };
 }
 
@@ -301,12 +303,17 @@ export function reiniciarPartida(): ResultadoReinicio {
   partida.estado = "espera";
   partida.bolsa = { figurasRestantes: [], figurasCantadas: [] };
   partida.ganadores = [];
+  partida.premioTotal = 0;
+  partida.premioPorGanador = 0;
   for (const jugador of partida.jugadores) {
-    // Versión de prueba: el saldo se recarga a 2 créditos en cada partida nueva en vez de
-    // persistir el remanente (decisión explícita del producto para esta fase, ver FR-015).
-    jugador.creditos = CREDITOS_INICIALES;
+    // Versión de prueba: el saldo nunca baja de 2 créditos al empezar una partida nueva (para
+    // siempre poder seguir jugando, ver FR-015), pero los créditos ganados en la partida
+    // anterior (FR-026) NO se pierden si el jugador quedó con más de 2 — antes se pisaban
+    // siempre a 2, lo que habría vaciado cualquier premio apenas terminada la partida.
+    jugador.creditos = Math.max(jugador.creditos, CREDITOS_INICIALES);
     jugador.cartones = [];
     jugador.cartonesPrevisualizados = [];
+    emitirAJugador(jugador.id, "creditos_actualizados", { creditos: jugador.creditos });
   }
   emitirATodos("partida_estado", { estado: "espera" });
   emitirEstadoSala();
@@ -328,11 +335,39 @@ function detenerTemporizador(): void {
   }
 }
 
+/**
+ * El pozo de una partida es la cantidad total de cartones en juego entre todos los jugadores
+ * (1 cartón = 1 crédito ya gastado al comenzar el sorteo, ver iniciarSorteo). El o los
+ * ganadores se reparten ese pozo en partes iguales (división entera); si no divide exacto, la
+ * diferencia queda sin repartir — no hay una cuenta "banca" real en esta versión, ese resto
+ * simplemente no se asigna a nadie (pedido explícito del producto: "la casa se queda con la
+ * diferencia"). Si nadie gana (bolsa agotada), no hay premio que repartir.
+ */
 function finalizarPartida(ganadores: Ganador[]): void {
   partida.estado = "finalizada";
   partida.ganadores = ganadores;
   detenerTemporizador();
-  emitirATodos("partida_finalizada", { ganadores });
+
+  let premioTotal = 0;
+  let premioPorGanador = 0;
+  if (ganadores.length > 0) {
+    premioTotal = partida.jugadores.reduce((total, j) => total + j.cartones.length, 0);
+    const jugadoresGanadoresUnicos = Array.from(new Set(ganadores.map((g) => g.jugadorId)));
+    premioPorGanador = Math.floor(premioTotal / jugadoresGanadoresUnicos.length);
+    if (premioPorGanador > 0) {
+      for (const jugadorId of jugadoresGanadoresUnicos) {
+        const jugador = obtenerJugador(jugadorId);
+        if (jugador) {
+          jugador.creditos += premioPorGanador;
+          emitirAJugador(jugadorId, "creditos_actualizados", { creditos: jugador.creditos });
+        }
+      }
+    }
+  }
+  partida.premioTotal = premioTotal;
+  partida.premioPorGanador = premioPorGanador;
+
+  emitirATodos("partida_finalizada", { ganadores, premioTotal, premioPorGanador });
 }
 
 function tickSorteo(): void {
@@ -393,6 +428,8 @@ export function estadoInicialParaJugador(playerId: string) {
     partidaEstado: partida.estado,
     modo: jugador.modo,
     ganadores: partida.estado === "finalizada" ? partida.ganadores : [],
+    premioTotal: partida.estado === "finalizada" ? partida.premioTotal : 0,
+    premioPorGanador: partida.estado === "finalizada" ? partida.premioPorGanador : 0,
     salaJugadores: obtenerRosterSala(),
     cartonesOcupados: obtenerCartonesOcupados(),
   };

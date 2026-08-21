@@ -10,18 +10,27 @@ const CONFETI = ["🎉", "🎊", "⭐", "🎉", "🎊", "⭐", "🎉", "🎊"];
 
 export default function AnuncioGanador({
   ganadores,
+  premioPorGanador,
   playerId,
   onJugarDeNuevo,
   onSalir,
 }: {
   ganadores: Ganador[];
+  premioPorGanador: number;
   playerId: string | null;
   onJugarDeNuevo: () => void;
   onSalir: () => void;
 }) {
   const [frase] = useState(fraseAbueloAleatoria);
   const gano = ganadores.some((ganador) => ganador.jugadorId === playerId);
+  const cantidadGanadores = new Set(ganadores.map((g) => g.jugadorId)).size;
   const mensaje = gano ? "¡Ganaste!" : "No te tocó ganar esta vez.";
+  const mensajePremio =
+    gano && premioPorGanador > 0
+      ? cantidadGanadores > 1
+        ? `Empataron ${cantidadGanadores} jugadores — te tocaron ${premioPorGanador} créditos.`
+        : `Te llevaste ${premioPorGanador} créditos.`
+      : null;
 
   return (
     <div
@@ -52,6 +61,7 @@ export default function AnuncioGanador({
           {gano && <span aria-hidden="true">🏆 </span>}
           {mensaje}
         </p>
+        {mensajePremio && <p className="font-bold text-casa-green">{mensajePremio}</p>}
         {!gano && <p className="max-w-xs italic text-ink/80">&ldquo;{frase}&rdquo;</p>}
         <div className="mt-1 flex gap-2">
           <button
