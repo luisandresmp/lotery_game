@@ -1,4 +1,4 @@
-# Research: Lotería de Animalitos Multijugador
+# Research: Lotería Multijugador
 
 ## Decisión 1: Mecanismo de sincronización en tiempo real
 
@@ -105,3 +105,29 @@ al jugador durante su sesión de pestaña actual — no entre visitas futuras.
   se descarta por YAGNI.
 - **IP del request como identificador**: poco fiable (NAT compartido entre varios jugadores en
   la misma red) y no distingue pestañas/dispositivos distintos del mismo jugador.
+
+## Decisión 6: Asignación de cartones exclusivos sin turnos
+
+**Decision**: "Primero en tomarlo, se lo lleva" en tiempo real, sin turnos ni cola de prioridad.
+Cualquier jugador puede previsualizar cualquier cartón libre en cualquier momento mientras la
+partida esté en `espera`; el servidor valida la exclusividad de forma síncrona en
+`seleccionarCarton` (`lib/game/state.ts`) comprobando que ningún otro `Jugador` ya lo tenga, y
+difunde el estado actualizado de disponibilidad a toda la sala por el evento SSE `sala_estado`.
+
+**Rationale**: Node.js procesa las peticiones HTTP de un solo proceso de forma secuencial (no hay
+paralelismo real dentro del singleton de `lib/game/state.ts`), así que dos jugadores no pueden
+terminar "ganando" el mismo cartón aunque hagan clic en el mismo instante — el segundo pedido en
+llegar al servidor simplemente ve que ya está ocupado y recibe `carton_ocupado`. Esto da
+exclusividad correcta sin necesitar ningún mecanismo de turnos, temporizadores de "tu turno" o
+manejo de jugadores que no eligen a tiempo — encaja con el Principio I (Simplicidad) y con que la
+previsualización ya era, de por sí, una acción libre en cualquier momento (FR-002).
+
+**Alternatives considered**:
+- **Rondas/turnos por orden de llegada a la sala**: más "justo" en el papel, pero exige definir
+  un orden total de jugadores, temporizadores por turno, qué pasa si alguien no elige a tiempo
+  (¿se salta? ¿se cancela la ronda?), y una UI de "es tu turno" — complejidad significativa para
+  un juego casual de sala pública única, sin que el producto la haya pedido.
+- **Reserva temporal con expiración** (ej. "tenés 10s para confirmar o se libera"): resuelve el
+  caso de alguien que previsualiza y se queda pensando, pero añade otro temporizador más al
+  sistema (que ya tiene el del sorteo y el de la cuenta regresiva) por un problema menor; se
+  descarta por ahora y queda como posible mejora futura si en la práctica genera fricción real.

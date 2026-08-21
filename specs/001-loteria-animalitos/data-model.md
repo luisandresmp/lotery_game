@@ -1,4 +1,4 @@
-# Data Model: Lotería de Animalitos Multijugador
+# Data Model: Lotería Multijugador
 
 Todos los tipos viven en `lib/game/types.ts`. El estado descrito aquí existe únicamente en
 memoria del servidor (ver research.md, Decisión 2) y se proyecta al cliente vía el stream SSE.
@@ -32,9 +32,12 @@ Una de las 10 plantillas fijas de cuadrícula 4x4. Catálogo fijo definido en `l
 repetición interna) para que el patrón de victoria (fila/columna/diagonal) sea siempre
 alcanzable de forma no trivial.
 
-**Nota de multiplicidad**: un mismo `Cartón` (ej. id=3) puede estar en uso simultáneamente por
-varios jugadores de la misma partida (spec.md, Assumptions) — por eso el progreso de marcado
-NO vive en el `Cartón` en sí, sino en `CartonEnJuego` (ver abajo), que es por-jugador.
+**Nota de exclusividad [Modificado, FR-024]**: a diferencia de una versión anterior de este
+documento, un mismo `Cartón` (ej. id=3) **NO** puede estar en uso por más de un jugador a la vez
+en la misma sala — es un recurso único, sin turnos: el primero en previsualizarlo se lo queda
+hasta que lo suelte o comprometa (ver `CartonOcupado` más abajo y research.md, Decisión 6). El
+progreso de marcado sigue sin vivir en el `Cartón` en sí, sino en `CartonEnJuego` (ver abajo),
+que es por-jugador — la exclusividad y el marcado son conceptos distintos aunque relacionados.
 
 ## CartonEnJuego
 
@@ -50,6 +53,7 @@ Instancia de un `Cartón` en poder de un `Jugador` dentro de la `Partida` actual
 | Campo | Tipo | Notas |
 |-------|------|-------|
 | `id` | `string` (UUID de cliente) | Ver research.md, Decisión 5. |
+| `nombre` | `string \| null` | `null` hasta que el jugador pasa por el registro "soft" del onboarding (`POST /api/game/name`, FR-020). Solo en memoria, nunca en base de datos. |
 | `creditos` | `number` | Inicia en `2` (FR-003). No baja de 0. Se recarga a `2` al finalizar cada partida (FR-015, versión de prueba). |
 | `modo` | `"manual" \| "automatico"` | Inicia en `"manual"`. Cambiable en cualquier momento (FR-009). |
 | `cartonesPrevisualizados` | `number[]` | IDs de cartón que el jugador está considerando mientras la partida está en `"espera"`. Gratis y libremente editable (FR-002); no descuenta créditos. Solo tiene sentido durante `"espera"`. |
@@ -57,8 +61,11 @@ Instancia de un `Cartón` en poder de un `Jugador` dentro de la `Partida` actual
 | `conectado` | `boolean` | `false` mientras la conexión SSE está caída (edge case de desconexión). Lo actualiza la propia ruta `GET /api/game/stream` al abrir/cerrar la conexión (ver contracts/api.md). |
 
 **Regla de previsualización → compromiso de créditos**: agregar un cartón a
-`cartonesPrevisualizados` solo requiere `cartonesPrevisualizados.length < creditos`; no toca
-`creditos` ni `cartones` todavía, y se puede deshacer libremente (`deseleccionar`). Recién cuando
+`cartonesPrevisualizados` requiere `cartonesPrevisualizados.length < creditos` **y** que ningún
+otro `Jugador` de la sala ya tenga ese `cartonId` en su propio `cartonesPrevisualizados` o
+`cartones` (FR-024, exclusividad — ver `CartonOcupado` más arriba); no toca `creditos` ni
+`cartones` todavía, y se puede deshacer libremente (`deseleccionar`), liberando el cartón al
+instante para el resto de la sala. Recién cuando
 se llama `POST /api/game/start`, por cada id en `cartonesPrevisualizados` de cada jugador de la
 sala: `creditos -= 1`, se agrega un `CartonEnJuego` a `cartones`, y `cartonesPrevisualizados` se
 vacía. No hay flujo para "devolver" un crédito una vez comprometido (fuera de alcance:
@@ -66,6 +73,30 @@ compra/otorgamiento de créditos). **Versión de prueba**: al volver a `espera` 
 `POST /api/game/restart`, `creditos` se reinicia a `2` (no persiste el remanente) y tanto
 `cartones` como `cartonesPrevisualizados` se vacían — la instancia de `Jugador` se conserva
 (mismo `id`), solo se resetean estos tres campos.
+
+## JugadorSala
+
+Proyección pública y mínima de `Jugador`, para mostrar el roster de la sala (FR-020) sin
+exponer créditos ni el detalle de sus cartones al resto de los jugadores.
+
+| Campo | Tipo | Notas |
+|-------|------|-------|
+| `id` | `string` | Mismo `id` que el `Jugador`. |
+| `nombre` | `string` | Solo se incluyen en el roster los jugadores con `nombre !== null`. |
+| `cantidadCartones` | `number` | `cartonesPrevisualizados.length + cartones.length` del `Jugador` — un solo número que es correcto tanto en `espera` (previsualizando) como en `en_curso`/`finalizada` (comprometidos), porque un cartón nunca está en las dos listas a la vez. |
+
+## CartonOcupado
+
+Proyección de a quién pertenece cada cartón ya tomado en la sala (previsualizado o
+comprometido), para que el `SelectorDeCartones` pueda mostrar qué cartones siguen libres
+(FR-024). Se recalcula como la unión de `cartonesPrevisualizados` + `cartones` de **todos** los
+jugadores — no es un campo que se guarde aparte, es una vista derivada del estado de `Jugador`.
+
+| Campo | Tipo | Notas |
+|-------|------|-------|
+| `cartonId` | `number` | El cartón ocupado. |
+| `jugadorId` | `string` | Quién lo tiene. |
+| `nombre` | `string` | Nombre para mostrar (ej. "Tomado por María"); `"Alguien"` si el jugador aún no registró nombre. |
 
 ## BolsaDeFichas
 

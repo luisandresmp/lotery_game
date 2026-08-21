@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { emitirAJugador, emitirATodos } from "./broadcast";
 import { obtenerCarton } from "./cartones";
 import { crearBolsa, sacarFigura } from "./sorteo";
-import type { CartonEnJuego, Ganador, Jugador, Modo, Partida } from "./types";
+import type { CartonEnJuego, CartonOcupado, Ganador, Jugador, JugadorSala, Modo, Partida } from "./types";
 import { cartonGano } from "./victoria";
 
 const CREDITOS_INICIALES = 2;
@@ -60,6 +60,7 @@ export function unirseJugador(playerIdExistente: string | null): Jugador {
   }
   const jugador: Jugador = {
     id: playerIdExistente ?? randomUUID(),
+    nombre: null,
     creditos: CREDITOS_INICIALES,
     modo: "manual",
     cartones: [],
@@ -77,15 +78,84 @@ export function marcarConectado(playerId: string, conectado: boolean): void {
   }
 }
 
+const NOMBRE_MAX_LARGO = 20;
+
+export function obtenerRosterSala(): JugadorSala[] {
+  return partida.jugadores
+    .filter((jugador): jugador is Jugador & { nombre: string } => Boolean(jugador.nombre))
+    .map((jugador) => ({
+      id: jugador.id,
+      nombre: jugador.nombre,
+      cantidadCartones: jugador.cartonesPrevisualizados.length + jugador.cartones.length,
+    }));
+}
+
+/**
+ * Los 10 cartones son un recurso exclusivo de la sala: ningún cartón puede estar
+ * previsualizado ni comprometido por más de un jugador a la vez (pedido explícito del
+ * producto). "Ocupado" es la unión de previsualizados + comprometidos de todos los jugadores.
+ */
+export function obtenerCartonesOcupados(): CartonOcupado[] {
+  const ocupados: CartonOcupado[] = [];
+  for (const jugador of partida.jugadores) {
+    const nombre = jugador.nombre ?? "Alguien";
+    const idsOcupados = [
+      ...jugador.cartonesPrevisualizados,
+      ...jugador.cartones.map((c) => c.cartonId),
+    ];
+    for (const cartonId of idsOcupados) {
+      ocupados.push({ cartonId, jugadorId: jugador.id, nombre });
+    }
+  }
+  return ocupados;
+}
+
+function emitirEstadoSala(): void {
+  emitirATodos("sala_estado", {
+    jugadores: obtenerRosterSala(),
+    cartonesOcupados: obtenerCartonesOcupados(),
+  });
+}
+
+/**
+ * Registro "soft" del nombre del jugador: vive únicamente en memoria del servidor (mismo
+ * singleton que el resto de la partida, ver Decisión 2 en research.md), no en una base de
+ * datos — solo sirve para mostrar quién más está jugando en la sala (FR-020).
+ */
+export function asignarNombre(playerId: string, nombre: string): { ok: boolean } {
+  const jugador = obtenerJugador(playerId);
+  const nombreLimpio = nombre.trim().slice(0, NOMBRE_MAX_LARGO);
+  if (!jugador || !nombreLimpio) {
+    return { ok: false };
+  }
+  jugador.nombre = nombreLimpio;
+  emitirEstadoSala();
+  return { ok: true };
+}
+
 type ResultadoSeleccion =
   | { ok: true; jugador: Jugador }
-  | { ok: false; error: "creditos_insuficientes" | "carton_invalido" };
+  | { ok: false; error: "creditos_insuficientes" | "carton_invalido" | "carton_ocupado" };
+
+function cartonOcupadoPorOtro(playerId: string, cartonId: number): boolean {
+  return partida.jugadores.some(
+    (otro) =>
+      otro.id !== playerId &&
+      (otro.cartonesPrevisualizados.includes(cartonId) ||
+        otro.cartones.some((c) => c.cartonId === cartonId))
+  );
+}
 
 /**
  * Previsualizar/quitar un cartón es gratis y libremente reversible mientras la partida está
  * en "espera" — no descuenta créditos ni compromete el cartón todavía. El descuento real
  * ocurre recién en `iniciarSorteo`, cuando se convierte la previsualización en cartones en
  * juego (ver FR-004/FR-017 en spec.md).
+ *
+ * Los cartones son exclusivos de la sala (pedido explícito del producto): no hay turnos ni
+ * cola — es "primero en tomarlo, se lo lleva" en tiempo real. Como el servidor procesa un
+ * pedido a la vez, dos jugadores no pueden quedarse con el mismo cartón aunque hagan clic al
+ * mismo tiempo: el segundo pedido en llegar recibe `carton_ocupado`.
  */
 export function seleccionarCarton(
   playerId: string,
@@ -102,6 +172,7 @@ export function seleccionarCarton(
     jugador.cartonesPrevisualizados = jugador.cartonesPrevisualizados.filter(
       (id) => id !== cartonId
     );
+    emitirEstadoSala();
     return { ok: true, jugador };
   }
 
@@ -112,8 +183,12 @@ export function seleccionarCarton(
   if (jugador.cartonesPrevisualizados.length >= jugador.creditos) {
     return { ok: false, error: "creditos_insuficientes" };
   }
+  if (cartonOcupadoPorOtro(playerId, cartonId)) {
+    return { ok: false, error: "carton_ocupado" };
+  }
 
   jugador.cartonesPrevisualizados.push(cartonId);
+  emitirEstadoSala();
   return { ok: true, jugador };
 }
 
@@ -149,6 +224,7 @@ export function iniciarSorteo(): ResultadoInicio {
       cartonesSeleccionados: jugador.cartones.map((c) => c.cartonId),
     });
   }
+  emitirEstadoSala();
 
   estadoGlobal.cuentaRegresivaActiva = true;
   emitirCuentaRegresiva(3);
@@ -221,6 +297,7 @@ export function reiniciarPartida(): ResultadoReinicio {
     jugador.cartonesPrevisualizados = [];
   }
   emitirATodos("partida_estado", { estado: "espera" });
+  emitirEstadoSala();
   return { ok: true };
 }
 
@@ -304,5 +381,7 @@ export function estadoInicialParaJugador(playerId: string) {
     partidaEstado: partida.estado,
     modo: jugador.modo,
     ganadores: partida.estado === "finalizada" ? partida.ganadores : [],
+    salaJugadores: obtenerRosterSala(),
+    cartonesOcupados: obtenerCartonesOcupados(),
   };
 }

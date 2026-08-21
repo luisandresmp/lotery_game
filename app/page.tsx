@@ -1,16 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import AnuncioGanador from "@/components/loteria/AnuncioGanador";
 import Carton from "@/components/loteria/Carton";
 import CuentaRegresiva from "@/components/loteria/CuentaRegresiva";
+import ListaJugadores from "@/components/loteria/ListaJugadores";
 import MesaSuperior from "@/components/loteria/MesaSuperior";
 import ModoSwitch from "@/components/loteria/ModoSwitch";
 import SelectorDeCartones from "@/components/loteria/SelectorDeCartones";
-import type { CartonEnJuego, Ganador, Modo, PartidaEstado } from "@/lib/game/types";
+import Onboarding from "@/components/onboarding/Onboarding";
+import type {
+  CartonEnJuego,
+  CartonOcupado,
+  Ganador,
+  JugadorSala,
+  Modo,
+  PartidaEstado,
+} from "@/lib/game/types";
 
 const PLAYER_ID_KEY = "loteria-player-id";
+const ONBOARDING_COMPLETO_KEY = "loteria-onboarding-completo";
 const CELDAS_VACIAS = Array.from({ length: 16 }, () => false);
 
 interface EstadoUI {
@@ -23,6 +33,8 @@ interface EstadoUI {
   modo: Modo;
   ganadores: Ganador[] | null;
   cuentaRegresiva: number | null;
+  salaJugadores: JugadorSala[];
+  cartonesOcupados: CartonOcupado[];
   error: string | null;
 }
 
@@ -38,6 +50,8 @@ type Accion =
         partidaEstado: PartidaEstado;
         modo: Modo;
         ganadores: Ganador[];
+        salaJugadores: JugadorSala[];
+        cartonesOcupados: CartonOcupado[];
       };
     }
   | { type: "ficha_cantada"; payload: { figuraId: string; totalCantadas: number } }
@@ -47,6 +61,10 @@ type Accion =
   | { type: "cuenta_regresiva"; payload: { segundos: number } }
   | { type: "previsualizacion_actualizada"; payload: { creditos: number; cartonesSeleccionados: number[] } }
   | { type: "cartones_confirmados"; payload: { creditos: number; cartonesSeleccionados: number[] } }
+  | {
+      type: "sala_estado";
+      payload: { jugadores: JugadorSala[]; cartonesOcupados: CartonOcupado[] };
+    }
   | { type: "modo_local"; modo: Modo }
   | { type: "error"; mensaje: string }
   | { type: "clear_error" };
@@ -61,6 +79,8 @@ const estadoInicial: EstadoUI = {
   modo: "manual",
   ganadores: null,
   cuentaRegresiva: null,
+  salaJugadores: [],
+  cartonesOcupados: [],
   error: null,
 };
 
@@ -78,6 +98,8 @@ function reducer(estado: EstadoUI, accion: Accion): EstadoUI {
         partidaEstado: accion.payload.partidaEstado,
         modo: accion.payload.modo,
         ganadores: accion.payload.partidaEstado === "finalizada" ? accion.payload.ganadores : null,
+        salaJugadores: accion.payload.salaJugadores,
+        cartonesOcupados: accion.payload.cartonesOcupados,
       };
     case "ficha_cantada":
       return { ...estado, figurasCantadas: [...estado.figurasCantadas, accion.payload.figuraId] };
@@ -130,6 +152,12 @@ function reducer(estado: EstadoUI, accion: Accion): EstadoUI {
           marcas: [...CELDAS_VACIAS],
         })),
       };
+    case "sala_estado":
+      return {
+        ...estado,
+        salaJugadores: accion.payload.jugadores,
+        cartonesOcupados: accion.payload.cartonesOcupados,
+      };
     case "modo_local":
       return { ...estado, modo: accion.modo };
     case "error":
@@ -153,6 +181,11 @@ function guardarPlayerId(playerId: string): void {
 export default function Home() {
   const [estado, dispatch] = useReducer(reducer, estadoInicial);
   const playerIdRef = useRef<string | null>(null);
+  const [onboardingCompleto, setOnboardingCompleto] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    setOnboardingCompleto(window.sessionStorage.getItem(ONBOARDING_COMPLETO_KEY) === "true");
+  }, []);
 
   useEffect(() => {
     let cancelado = false;
@@ -205,6 +238,12 @@ export default function Home() {
           payload: JSON.parse((evento as MessageEvent).data),
         });
       });
+      stream.addEventListener("sala_estado", (evento) => {
+        dispatch({
+          type: "sala_estado",
+          payload: JSON.parse((evento as MessageEvent).data),
+        });
+      });
 
       return () => stream.close();
     }
@@ -232,7 +271,14 @@ export default function Home() {
       });
       const datos = await respuesta.json();
       if (!respuesta.ok) {
-        dispatch({ type: "error", mensaje: `No se pudo seleccionar el cartón: ${datos.error}` });
+        const mensajes: Record<string, string> = {
+          creditos_insuficientes: "No tenés más créditos disponibles para previsualizar.",
+          carton_ocupado: "Ese cartón ya lo tomó otro jugador de la sala.",
+        };
+        dispatch({
+          type: "error",
+          mensaje: mensajes[datos.error] ?? "No se pudo seleccionar el cartón.",
+        });
         return;
       }
       dispatch({ type: "previsualizacion_actualizada", payload: datos });
@@ -276,6 +322,24 @@ export default function Home() {
     }
   }, []);
 
+  const registrarNombre = useCallback(async (nombre: string) => {
+    const playerId = playerIdRef.current;
+    if (!playerId) return;
+    const respuesta = await fetch("/api/game/name", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playerId, nombre }),
+    });
+    if (!respuesta.ok) {
+      dispatch({ type: "error", mensaje: "No se pudo registrar el nombre" });
+    }
+  }, []);
+
+  const completarOnboarding = useCallback(() => {
+    window.sessionStorage.setItem(ONBOARDING_COMPLETO_KEY, "true");
+    setOnboardingCompleto(true);
+  }, []);
+
   const jugarDeNuevo = useCallback(async () => {
     const playerId = playerIdRef.current;
     if (!playerId) return;
@@ -296,11 +360,11 @@ export default function Home() {
     : estado.cartones;
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-6 p-6">
-      <div className="flex flex-col gap-6 rounded-2xl border-4 border-wood-dark bg-parchment/90 p-4 shadow-xl backdrop-blur-sm sm:p-6">
+    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 p-6 lg:flex-row lg:items-start">
+      <div className="flex flex-1 flex-col gap-6 rounded-2xl border-4 border-wood-dark bg-parchment/90 p-4 shadow-xl backdrop-blur-sm sm:p-6">
         <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-4 border-wood-dark bg-wood px-5 py-3 shadow-md">
           <h1 className="text-xl font-black uppercase tracking-wide text-parchment">
-            Lotería de Animalitos
+            Lotería
           </h1>
           <p
             aria-live="polite"
@@ -327,6 +391,7 @@ export default function Home() {
             <SelectorDeCartones
               creditos={estado.creditos}
               cartonesSeleccionados={estado.cartonesPrevisualizados}
+              cartonesOcupados={estado.cartonesOcupados}
               onSeleccionar={seleccionarCarton}
             />
             {estado.cartonesPrevisualizados.length > 0 && (
@@ -355,6 +420,8 @@ export default function Home() {
         </div>
       </div>
 
+      <ListaJugadores jugadores={estado.salaJugadores} />
+
       {/* Fuera del panel con backdrop-blur: ese filtro crea un containing block nuevo
           que rompería el position:fixed de estos overlays de pantalla completa. */}
       {estado.partidaEstado === "finalizada" && estado.ganadores && (
@@ -366,6 +433,14 @@ export default function Home() {
       )}
 
       {estado.cuentaRegresiva !== null && <CuentaRegresiva segundos={estado.cuentaRegresiva} />}
+
+      {onboardingCompleto === false && (
+        <Onboarding
+          playerId={estado.playerId}
+          onRegistrarNombre={registrarNombre}
+          onCompletado={completarOnboarding}
+        />
+      )}
     </main>
   );
 }

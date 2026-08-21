@@ -1,4 +1,4 @@
-# Specification Quality Checklist: Lotería de Animalitos Multijugador
+# Specification Quality Checklist: Lotería Multijugador
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
 **Created**: 2026-08-19

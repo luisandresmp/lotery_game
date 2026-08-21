@@ -5,7 +5,7 @@ import "./globals.css";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Lotería de Animalitos",
+  title: "Lotería",
   description: "Juego de lotería venezolana multijugador",
 };
 

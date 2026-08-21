@@ -1,4 +1,15 @@
-# Quickstart: Lotería de Animalitos Multijugador
+# Quickstart: Lotería Multijugador
+
+## Onboarding (solo la primera vez por sesión de navegador)
+
+0. Al abrir la app por primera vez en la sesión (`sessionStorage` sin la bandera
+   `loteria-onboarding-completo`), aparece el wizard de `components/onboarding/Onboarding.tsx`
+   sobre toda la pantalla: **nombre** (el niño de bienvenida; registra el nombre vía
+   `POST /api/game/name`, FR-020) → **reglas** (la abuela explica cómo se juega) →
+   **simulación** de ejemplo con botones Atrás/Siguiente (marcar una figura, completar una fila
+   para ganar, y cómo se ve no ganar, con el abuelo y un dicho) → **aviso de 2 créditos de
+   bienvenida**. Al terminar, se graba la bandera en `sessionStorage` y no se repite mientras dure
+   la sesión de esa pestaña.
 
 ## Flujo de un jugador
 
@@ -24,13 +35,18 @@
 5. Con el `ModoSwitch` en automático, las celdas se marcan solas al recibir `ficha_cantada` sin
    ninguna llamada extra del jugador (el servidor auto-marca y emite `marca_actualizada`).
 6. Cuando algún `CartonEnJuego` completa fila/columna/diagonal, el servidor detiene el sorteo,
-   emite `partida_finalizada` a todos, y el `AnuncioGanador` se muestra en pantalla.
+   emite `partida_finalizada` a todos, y el `AnuncioGanador` se muestra en pantalla — con la
+   familia festejando si el jugador local ganó, o el abuelo con un dicho si no le tocó ganar.
 7. Cualquier jugador puede pulsar "Jugar de nuevo" en el `AnuncioGanador`, lo que llama a
    `POST /api/game/restart` (FR-016) y devuelve a todos a la pantalla de selección de cartones
    (paso 2) con los créditos de cada jugador recargados a 2 (FR-015, versión de prueba).
 
-## Verificación manual (sin implementación de UI todavía)
+## Verificación manual
 
+- Abrir la app en una pestaña nueva (o borrar `sessionStorage`) y confirmar que aparece el
+  onboarding completo antes de poder jugar; completar el nombre y confirmar que aparece en
+  `ListaJugadores` para otra pestaña/sesión conectada a la misma sala. Recargar la página y
+  confirmar que el onboarding **no** se repite.
 - Previsualizar un cartón y confirmar que los créditos **no** bajan; previsualizar un segundo y
   confirmar que un tercero se rechaza (409 `creditos_insuficientes`) aunque ningún crédito se
   haya gastado todavía. Quitar uno de la previsualización y confirmar que se puede reemplazar por

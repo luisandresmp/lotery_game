@@ -1,3 +1,9 @@
+"use client";
+
+import Image from "next/image";
+import { useState } from "react";
+
+import { fraseAbueloAleatoria } from "@/lib/game/frasesAbuelo";
 import type { Ganador } from "@/lib/game/types";
 
 const CONFETI = ["🎉", "🎊", "⭐", "🎉", "🎊", "⭐", "🎉", "🎊"];
@@ -11,13 +17,9 @@ export default function AnuncioGanador({
   playerId: string | null;
   onJugarDeNuevo: () => void;
 }) {
+  const [frase] = useState(fraseAbueloAleatoria);
   const gano = ganadores.some((ganador) => ganador.jugadorId === playerId);
-  const mensaje =
-    ganadores.length === 0
-      ? "Se acabaron las fichas sin que nadie completara un cartón."
-      : gano
-        ? "¡Ganaste!"
-        : "Otro jugador completó su cartón.";
+  const mensaje = gano ? "¡Ganaste!" : "No te tocó ganar esta vez.";
 
   return (
     <div
@@ -35,15 +37,24 @@ export default function AnuncioGanador({
             {emoji}
           </span>
         ))}
-      <div className="animate-pop-in w-full max-w-sm rounded-lg border-4 border-wood-dark bg-parchment p-6 text-center shadow-xl">
+      <div className="animate-pop-in flex w-full max-w-sm flex-col items-center gap-3 rounded-lg border-4 border-wood-dark bg-parchment p-6 text-center shadow-xl">
+        <Image
+          src={gano ? "/familia_gana.png" : "/abuelo_pierde.png"}
+          alt=""
+          aria-hidden="true"
+          width={gano ? 317 : 271}
+          height={gano ? 273 : 299}
+          className="h-32 w-auto"
+        />
         <p className="text-lg font-black text-ink">
           {gano && <span aria-hidden="true">🏆 </span>}
           {mensaje}
         </p>
+        {!gano && <p className="max-w-xs italic text-ink/80">&ldquo;{frase}&rdquo;</p>}
         <button
           type="button"
           onClick={onJugarDeNuevo}
-          className="mt-4 rounded-md border-2 border-wood-dark bg-acento px-4 py-2 font-bold uppercase text-parchment hover:brightness-110"
+          className="mt-1 rounded-md border-2 border-wood-dark bg-acento px-4 py-2 font-bold uppercase text-parchment hover:brightness-110"
         >
           Jugar de nuevo
         </button>

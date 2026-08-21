@@ -1,4 +1,4 @@
-# Tasks: Lotería de Animalitos Multijugador
+# Tasks: Lotería Multijugador
 
 **Input**: Design documents from `specs/001-loteria-animalitos/`
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/api.md, quickstart.md
@@ -297,6 +297,80 @@ gastados no se recargaban entre partidas (pedido explícito para esta versión d
 **Checkpoint**: previsualizar cartones es gratis y reversible; los créditos solo se comprometen
 al comenzar el sorteo; cada partida nueva arranca con 2 créditos frescos; el switch de modo se ve
 bien en ambos estados.
+
+---
+
+## Phase 9: Onboarding con personajes ilustrados y registro "soft" de nombre
+
+**Purpose**: Se agregaron 4 ilustraciones (`public/{ninio_bienvenida,abuela_reglas,abuelo_pierde,
+familia_gana}.png`) y se pidió un flujo de bienvenida completo para nuevos jugadores: nombre
+(soft, sin base de datos) → reglas con la abuela → simulación de jugar/ganar/perder → aviso de
+2 créditos de bienvenida → pantalla de juego. Además, reacciones ilustradas al ganar/perder una
+partida real, y un roster visible de quién más está jugando (FR-020 a FR-023).
+
+- [X] T049 [P] En `lib/game/types.ts`: `Jugador.nombre: string | null` y el tipo `JugadorSala`
+  (proyección pública mínima para el roster)
+- [X] T050 [P] Crear `lib/game/frasesAbuelo.ts`: set de dichos venezolanos sobre perder +
+  `fraseAbueloAleatoria()`
+- [X] T051 En `lib/game/state.ts`: `asignarNombre(playerId, nombre)` (registro soft, recorta a 20
+  caracteres, rechaza vacío) y `obtenerRosterSala()`; difunde `sala_jugadores` a toda la sala en
+  cada registro; `estadoInicialParaJugador` ahora incluye `salaJugadores`
+- [X] T052 [P] Implementar `POST /api/game/name` en `app/api/game/name/route.ts`
+- [X] T053 [P] Crear `components/loteria/ListaJugadores.tsx`: lista de nombres registrados,
+  visible para toda la sala
+- [X] T054 En `components/loteria/AnuncioGanador.tsx`: mostrar `familia_gana.png` + felicitación
+  cuando el jugador local gana, o `abuelo_pierde.png` + una frase aleatoria de
+  `frasesAbuelo.ts` cuando no gana (FR-019, FR-023)
+- [X] T055 [P] Crear el wizard de onboarding en `components/onboarding/`: `PantallaBienvenida.tsx`
+  (niño + formulario de nombre), `PantallaReglas.tsx` (abuela + reglas), `SimulacionJuego.tsx`
+  (4 pasos con botones Atrás/Siguiente, reutilizando `MesaSuperior`/`Carton` con datos de
+  ejemplo — no conectados a una partida real), `MensajeCreditos.tsx`, y `Onboarding.tsx` como
+  orquestador de los 4 pasos (FR-020, FR-021, FR-022)
+- [X] T056 En `app/page.tsx`: estado `onboardingCompleto` leído de `sessionStorage` en un
+  `useEffect` (evita mismatch de hidratación); se muestra `Onboarding` como overlay mientras sea
+  `false`; al completarlo se graba la bandera en `sessionStorage` (FR-023); nuevo estado
+  `salaJugadores` + listener SSE `sala_jugadores` + `ListaJugadores` en el header
+- [X] T057 Verificar manualmente contra `next dev`: `POST /api/game/name` registra y difunde el
+  roster completo a todos los jugadores conectados por SSE en tiempo real; nombre vacío/solo
+  espacios se rechaza (409); `next build`, `tsc` y `next lint` limpios
+
+**Checkpoint**: nuevos jugadores pasan por nombre → reglas → simulación → aviso de créditos antes
+de llegar al juego (una sola vez por sesión de navegador); perder y ganar ahora tienen reacciones
+ilustradas distintas; se ve quién más está jugando en la sala.
+
+---
+
+## Phase 10: Panel lateral de sala + cartones exclusivos (sin turnos)
+
+**Purpose**: Dos pedidos relacionados: (1) un panel visible con quién está jugando y cuántos
+cartones tiene cada uno, y (2) los cartones dejan de ser compartidos — cada uno solo lo puede
+tener un jugador a la vez en la sala. Se resolvió sin turnos: "primero en tomarlo, se lo lleva"
+en tiempo real (FR-024, research.md Decisión 6).
+
+- [X] T058 [P] En `lib/game/types.ts`: `JugadorSala.cantidadCartones` y el nuevo tipo
+  `CartonOcupado`
+- [X] T059 En `lib/game/state.ts`: `obtenerRosterSala()` ahora incluye `cantidadCartones`;
+  nueva `obtenerCartonesOcupados()` (unión de previsualizados + comprometidos de toda la sala);
+  `emitirEstadoSala()` difunde ambos juntos como un solo evento `sala_estado`
+- [X] T060 En `lib/game/state.ts`: `seleccionarCarton` rechaza con `carton_ocupado` si otro
+  jugador ya tiene ese cartón previsualizado o comprometido; `emitirEstadoSala()` se llama tras
+  cada cambio de previsualización, al comprometer cartones en `iniciarSorteo`, y al limpiar todo
+  en `reiniciarPartida`
+- [X] T061 [P] En `components/loteria/SelectorDeCartones.tsx`: nuevo prop `cartonesOcupados` —
+  los cartones tomados por otro jugador se deshabilitan y muestran "Tomado: {nombre}"
+- [X] T062 [P] Reescribir `components/loteria/ListaJugadores.tsx` como panel lateral
+  (`<aside>`): nombre + cantidad de cartones por jugador
+- [X] T063 En `app/page.tsx`: nuevo estado `cartonesOcupados`; se reemplaza el evento/acción
+  `sala_jugadores` por `sala_estado` (jugadores + ocupación juntos); mensajes de error más
+  específicos para `carton_ocupado`/`creditos_insuficientes`; layout de dos columnas
+  (`lg:flex-row`) con `ListaJugadores` como panel a la derecha en pantallas grandes
+- [X] T064 Verificar manualmente contra `next dev` con dos jugadores reales por curl/SSE: el
+  segundo jugador que intenta tomar un cartón ya previsualizado por el primero recibe 409
+  `carton_ocupado`; el evento `sala_estado` llega a todos con el roster y la ocupación
+  actualizados en tiempo real
+
+**Checkpoint**: los 10 cartones son un recurso único por sala; cualquiera ve al instante qué
+cartones siguen libres y quién más está jugando, sin necesidad de turnos ni temporizadores.
 
 ---
 

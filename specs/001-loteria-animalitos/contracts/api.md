@@ -1,4 +1,4 @@
-# API Contract: Lotería de Animalitos Multijugador
+# API Contract: Lotería Multijugador
 
 Rutas internas del propio frontend (Next.js Route Handlers bajo `app/api/game/`). No es una API
 pública de terceros; el contrato existe para que UI y servidor evolucionen sin romperse entre sí
@@ -37,6 +37,13 @@ cartones puede *previsualizar* a la vez (tantos como créditos tenga), no cuánt
 descuento real ocurre recién en `POST /api/game/start` (ver abajo), que es también el único
 momento en que estos candidatos se convierten en cartones realmente en juego.
 
+Los 10 cartones son **exclusivos de la sala**: dos jugadores no pueden tener el mismo cartón
+previsualizado ni comprometido al mismo tiempo. No hay turnos ni cola — es "primero en tomarlo,
+se lo lleva" en tiempo real; como el servidor procesa un pedido a la vez, dos clics simultáneos
+al mismo cartón nunca chocan (el segundo en llegar recibe `carton_ocupado`). Cada cambio se
+difunde a toda la sala por el evento SSE `sala_estado` (ver abajo) para que todos vean al
+instante qué cartones siguen libres.
+
 **Request body**:
 ```json
 { "playerId": "uuid", "cartonId": 3, "accion": "seleccionar" }
@@ -54,6 +61,11 @@ refrescar el contador si hacía falta. `cartonesSeleccionados` aquí es la lista
 **Response 409** (ya se está previsualizando tanto como créditos hay disponibles):
 ```json
 { "error": "creditos_insuficientes" }
+```
+
+**Response 409** (ese cartón ya lo tiene previsualizado o en juego otro jugador de la sala):
+```json
+{ "error": "carton_ocupado" }
 ```
 
 ## `POST /api/game/start`
@@ -131,6 +143,29 @@ producto para esta fase, ver spec.md FR-015.
 { "error": "partida_no_finalizada" }
 ```
 
+## `POST /api/game/name`
+
+Registro "soft" del nombre del jugador (FR-020): vive únicamente en memoria del servidor, igual
+que el resto del estado de la partida — no hay base de datos. Sirve solo para que los demás
+jugadores de la sala sepan quién está jugando (ver evento `sala_jugadores` abajo). Se llama una
+vez, al final de la pantalla de bienvenida del onboarding.
+
+**Request body**:
+```json
+{ "playerId": "uuid", "nombre": "María" }
+```
+`nombre` se recorta a 20 caracteres; espacios en blanco no cuentan como nombre válido.
+
+**Response 200**:
+```json
+{ "ok": true }
+```
+
+**Response 409** (nombre vacío tras recortar espacios, o `playerId` inválido):
+```json
+{ "error": "nombre_invalido" }
+```
+
 ## `POST /api/game/mode`
 
 Alterna el modo de marcado del jugador.
@@ -164,12 +199,18 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
     "figurasCantadas": ["chivo", "machete"],
     "partidaEstado": "en_curso",
     "modo": "manual",
-    "ganadores": []
+    "ganadores": [],
+    "salaJugadores": [{ "id": "uuid", "nombre": "María", "cantidadCartones": 1 }],
+    "cartonesOcupados": [{ "cartonId": 3, "jugadorId": "uuid", "nombre": "María" }]
   }
   ```
   `ganadores` solo trae contenido cuando `partidaEstado` es `"finalizada"` — cubre el caso de
   reconectarse después de que la partida ya terminó. `cartonesPrevisualizados` solo tiene sentido
-  mientras `partidaEstado` es `"espera"`.
+  mientras `partidaEstado` es `"espera"`. `salaJugadores` es el roster de jugadores con nombre ya
+  registrado (FR-020) — solo incluye a quienes ya pasaron por `POST /api/game/name`.
+  `cartonesOcupados` lista, para **todos** los jugadores de la sala (no solo el propio), qué
+  cartones ya están tomados (previsualizados o en juego) y por quién — es lo que permite pintar
+  como no disponibles los cartones que ya eligió otro jugador (FR-024).
 - `ficha_cantada` — nueva figura sorteada.
   ```json
   { "figuraId": "chivo", "totalCantadas": 12 }
@@ -184,6 +225,19 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
   los créditos correspondientes (ver esa ruta arriba).
   ```json
   { "creditos": 0, "cartonesSeleccionados": [3, 7] }
+  ```
+- `sala_estado` — se difunde a **todos** los jugadores de la sala cada vez que cambia el roster
+  (alguien registra su nombre) o la disponibilidad de cartones (alguien previsualiza/deselecciona,
+  se comprometen al comenzar el sorteo, o se limpian al reiniciar la partida). Trae el snapshot
+  completo, no un delta (FR-020, FR-024).
+  ```json
+  {
+    "jugadores": [
+      { "id": "uuid", "nombre": "María", "cantidadCartones": 1 },
+      { "id": "uuid2", "nombre": "Luis", "cantidadCartones": 0 }
+    ],
+    "cartonesOcupados": [{ "cartonId": 3, "jugadorId": "uuid", "nombre": "María" }]
+  }
   ```
 - `cuenta_regresiva` — cuenta regresiva sincronizada tras `POST /api/game/start` (FR-018); se
   emite una vez por segundo con `segundos` descendiendo 3, 2, 1. `partidaEstado` sigue siendo

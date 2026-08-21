@@ -21,11 +21,24 @@ export type Modo = "manual" | "automatico";
 
 export interface Jugador {
   id: string;
+  nombre: string | null;
   creditos: number;
   modo: Modo;
   cartones: CartonEnJuego[];
   cartonesPrevisualizados: number[];
   conectado: boolean;
+}
+
+export interface JugadorSala {
+  id: string;
+  nombre: string;
+  cantidadCartones: number;
+}
+
+export interface CartonOcupado {
+  cartonId: number;
+  jugadorId: string;
+  nombre: string;
 }
 
 export interface BolsaDeFichas {

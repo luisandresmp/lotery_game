@@ -1,4 +1,4 @@
-# Feature Specification: Lotería de Animalitos Multijugador
+# Feature Specification: Lotería Multijugador
 
 **Feature Branch**: `001-loteria-animalitos`
 **Created**: 2026-08-19
@@ -180,15 +180,37 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
 - **FR-019**: Cuando el jugador local sea uno de los ganadores de la partida, el sistema MUST
   mostrar una animación de celebración claramente distinguible del caso "no ganaste"/"sin
   ganador", además del anuncio textual.
+- **FR-020**: La primera vez que un jugador entra a la app en su sesión de navegador, el sistema
+  MUST pedirle un nombre antes de dejarlo jugar, y MUST mostrar ese nombre a los demás jugadores
+  de la sala (roster de "quién está jugando"). Este registro es **"soft"**: vive únicamente en
+  memoria del servidor junto con el resto del estado de la partida, sin base de datos ni cuenta
+  persistente — se pierde si el servidor se reinicia, igual que el resto del estado.
+- **FR-021**: Antes de dejar jugar por primera vez en la sesión, el sistema MUST explicar las
+  reglas del juego y MUST mostrar una simulación de ejemplo (no conectada a una partida real) que
+  ilustre cómo se marca un cartón, cómo se ve completar el patrón de victoria (ganar), y cómo se
+  ve no haber ganado.
+- **FR-022**: Tras la explicación de reglas y antes de llegar a la pantalla de selección de
+  cartones, el sistema MUST notificar explícitamente al jugador que recibió 2 créditos de
+  bienvenida.
+- **FR-023**: Esta bienvenida completa (nombre, reglas, simulación, aviso de créditos) MUST
+  mostrarse una sola vez por sesión de navegador — si el jugador ya la completó, las siguientes
+  veces que abra o recargue la app MUST ir directo a la pantalla de juego.
+- **FR-024**: **[Modificado]** Los 10 cartones MUST ser exclusivos dentro de una misma sala: el
+  sistema MUST impedir que dos jugadores previsualicen o tengan en juego el mismo cartón al mismo
+  tiempo. No hay turnos ni orden de prioridad — es "primero en tomarlo, se lo lleva" en tiempo
+  real; el sistema MUST mostrar a todos los jugadores, al instante, qué cartones ya están tomados
+  y por quién, para que puedan elegir entre los que sigan libres. Esto reemplaza la asunción
+  original de que los cartones eran plantillas compartidas sin exclusividad (ver Assumptions).
 
 ### Key Entities
 
-- **Jugador**: Persona que participa en una partida. Atributos clave: identificador, saldo de
-  créditos disponibles, modo de marcado activo (manual/automático), cartones seleccionados en la
-  partida actual.
+- **Jugador**: Persona que participa en una partida. Atributos clave: identificador, nombre
+  (registrado en el onboarding, o ninguno si todavía no lo hizo), saldo de créditos disponibles,
+  modo de marcado activo (manual/automático), cartones seleccionados en la partida actual.
 - **Cartón**: Una de las 10 plantillas predefinidas de cuadrícula 4x4. Atributos clave:
   identificador (1–10), disposición fija de 16 figuras, estado de marcado (qué posiciones están
-  marcadas) por jugador que lo esté usando.
+  marcadas) por jugador que lo esté usando. Exclusivo por sala: como máximo un jugador a la vez
+  lo tiene previsualizado o en juego (FR-024).
 - **Figura/Ficha**: Elemento base del juego (animal, objeto, herramienta, planta, deporte, u
   otro ícono típico venezolano). Atributos clave: identificador, nombre, categoría, representación
   visual.
@@ -219,9 +241,10 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
 - El "cantador" tradicional (la persona que mete la mano en la bolsa) se reemplaza por completo
   por el sistema, que sortea y muestra las fichas automáticamente; no existe un rol de jugador
   humano que cante las fichas para los demás.
-- Los 10 cartones predefinidos son plantillas compartidas: distintos jugadores pueden elegir y
-  usar simultáneamente el mismo cartón (ej. el "Cartón #3") en la misma partida sin exclusividad
-  entre ellos, ya que representan una disposición fija de figuras y no un recurso único.
+- **[Reemplazado por FR-024]** Se asumió originalmente que los 10 cartones eran plantillas
+  compartidas sin exclusividad entre jugadores. El producto pidió explícitamente lo contrario:
+  cada cartón es un recurso único de la sala, no se puede repetir entre jugadores en la misma
+  partida (ver FR-024 y research.md, Decisión 6, para el mecanismo sin turnos elegido).
 - Un cartón seleccionado y pagado con crédito pertenece al jugador únicamente durante esa
   partida; no hay evidencia en la descripción de que los cartones se conserven como propiedad
   permanente entre partidas distintas.
@@ -242,3 +265,9 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
 - Al haber una única sala pública por partida (sin salas privadas), se asume que todos los
   jugadores conectados durante la ventana de selección de cartones participan de la misma
   partida; no hay límite estricto de jugadores simultáneos definido para esta versión.
+- El nombre registrado en el onboarding (FR-020) no se valida contra duplicados ni contenido
+  inapropiado en esta versión — cualquier texto no vacío (hasta 20 caracteres) es válido; es un
+  registro "soft" de una versión de prueba, no una cuenta real.
+- Los dichos/refranes que dice el abuelo al perder (FR-023, tono venezolano informal) son un set
+  fijo de frases de ejemplo pensadas para esta versión; se pueden ampliar o reemplazar fácilmente
+  editando `lib/game/frasesAbuelo.ts` sin tocar el resto del juego.

@@ -1,12 +1,16 @@
+import type { CartonOcupado } from "@/lib/game/types";
+
 const IDS_CARTONES = Array.from({ length: 10 }, (_, i) => i + 1);
 
 export default function SelectorDeCartones({
   creditos,
   cartonesSeleccionados,
+  cartonesOcupados,
   onSeleccionar,
 }: {
   creditos: number;
   cartonesSeleccionados: number[];
+  cartonesOcupados: CartonOcupado[];
   onSeleccionar: (cartonId: number) => void;
 }) {
   return (
@@ -14,10 +18,16 @@ export default function SelectorDeCartones({
       <h2 className="text-sm font-bold uppercase tracking-wide text-wood-dark">
         Elige tus cartones — créditos disponibles: {creditos}
       </h2>
+      <p className="text-xs text-wood-dark/70">
+        Cada cartón es único en la sala: el primero en tomarlo se lo lleva.
+      </p>
       <div className="mt-2 flex flex-wrap gap-2">
         {IDS_CARTONES.map((cartonId) => {
           const seleccionado = cartonesSeleccionados.includes(cartonId);
-          const deshabilitado = !seleccionado && creditos <= 0;
+          const ocupadoPorOtro = cartonesOcupados.find(
+            (o) => o.cartonId === cartonId && !seleccionado
+          );
+          const deshabilitado = !seleccionado && (creditos <= 0 || Boolean(ocupadoPorOtro));
           return (
             <button
               key={cartonId}
@@ -25,6 +35,7 @@ export default function SelectorDeCartones({
               aria-pressed={seleccionado}
               disabled={deshabilitado}
               onClick={() => onSeleccionar(cartonId)}
+              title={ocupadoPorOtro ? `Tomado por ${ocupadoPorOtro.nombre}` : undefined}
               className={`rounded-md border-2 px-4 py-2 font-bold ${
                 seleccionado
                   ? "border-wood-dark bg-casa-green text-parchment"
@@ -34,6 +45,11 @@ export default function SelectorDeCartones({
               }`}
             >
               Cartón {cartonId}
+              {ocupadoPorOtro && (
+                <span className="block text-[10px] font-normal normal-case">
+                  Tomado: {ocupadoPorOtro.nombre}
+                </span>
+              )}
             </button>
           );
         })}

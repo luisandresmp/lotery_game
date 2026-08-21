@@ -1,4 +1,4 @@
-# Implementation Plan: Lotería de Animalitos Multijugador
+# Implementation Plan: Lotería Multijugador
 
 **Branch**: `main` | **Date**: 2026-08-19 | **Spec**: [spec.md](./spec.md)
 **Input**: Feature specification from `/specs/001-loteria-animalitos/spec.md`
@@ -84,7 +84,8 @@ app/
         ├── mark/route.ts         # POST: marca manualmente una figura en un cartón
         ├── mode/route.ts         # POST: alterna modo manual/automático de un jugador
         ├── restart/route.ts      # POST: inicia una nueva partida en la sala (FR-016)
-        └── start/route.ts        # POST: dispara la cuenta regresiva y el sorteo (FR-017)
+        ├── start/route.ts        # POST: dispara la cuenta regresiva y el sorteo (FR-017)
+        └── name/route.ts         # POST: registro "soft" del nombre del jugador (FR-020)
 
 components/
 ├── loteria/
@@ -92,17 +93,25 @@ components/
 │   ├── SelectorDeCartones.tsx    # Elegir cartones con créditos disponibles
 │   ├── Carton.tsx                # Cuadrícula 4x4 de un cartón (memoizado)
 │   ├── ModoSwitch.tsx            # Toggle manual/automático
-│   ├── AnuncioGanador.tsx        # Overlay de fin de partida (con animación si ganó, FR-019)
-│   └── CuentaRegresiva.tsx       # Overlay de cuenta regresiva 3-2-1 (FR-018)
+│   ├── AnuncioGanador.tsx        # Overlay de fin de partida (familia/abuelo + frase, FR-019/023)
+│   ├── CuentaRegresiva.tsx       # Overlay de cuenta regresiva 3-2-1 (FR-018)
+│   └── ListaJugadores.tsx        # Roster de nombres de la sala (FR-020)
+└── onboarding/
+    ├── Onboarding.tsx            # Orquestador del wizard de bienvenida (FR-020–FR-023)
+    ├── PantallaBienvenida.tsx    # Niño de bienvenida + formulario de nombre
+    ├── PantallaReglas.tsx        # Abuela explicando las reglas
+    ├── SimulacionJuego.tsx       # Simulación de ejemplo: jugar / ganar / perder
+    └── MensajeCreditos.tsx       # Aviso de 2 créditos de bienvenida
 
 lib/
 └── game/
-    ├── types.ts                  # Tipos: Jugador, Carton, Figura, Partida, BolsaDeFichas
+    ├── types.ts                  # Tipos: Jugador, JugadorSala, Carton, Figura, Partida, BolsaDeFichas
     ├── figuras.ts                # Catálogo fijo de figuras (animal/objeto/herramienta/planta/deporte)
     ├── cartones.ts                # Catálogo fijo de los 10 cartones 4x4
     ├── state.ts                  # Singleton de estado de la sala + lógica de partida
     ├── sorteo.ts                 # Barajado sin repetición + temporizador de sorteo
-    └── victoria.ts                # Detección de patrón ganador (fila/columna/diagonal)
+    ├── victoria.ts                # Detección de patrón ganador (fila/columna/diagonal)
+    └── frasesAbuelo.ts            # Dichos venezolanos aleatorios al no ganar (FR-023)
 
 tests/
 └── lib/

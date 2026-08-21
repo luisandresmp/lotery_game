@@ -20,14 +20,16 @@ export default function MesaSuperior({ figurasCantadas }: { figurasCantadas: str
           return (
             <li
               key={figuraId}
-              aria-label={figura.nombre}
-              className={`flex h-12 w-12 items-center justify-center rounded-full border-2 text-2xl ${
+              className={`flex items-center gap-1 rounded-full border-2 px-3 py-1 ${
                 esLaUltima
                   ? "border-acento bg-casa-yellow ring-2 ring-acento"
                   : "border-wood-dark bg-parchment-dark"
               }`}
             >
-              <span aria-hidden="true">{figura.icono}</span>
+              <span aria-hidden="true" className="text-xl">
+                {figura.icono}
+              </span>
+              <span className="text-xs font-bold text-ink">{figura.nombre}</span>
             </li>
           );
         })}
