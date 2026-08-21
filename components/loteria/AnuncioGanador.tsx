@@ -12,10 +12,12 @@ export default function AnuncioGanador({
   ganadores,
   playerId,
   onJugarDeNuevo,
+  onSalir,
 }: {
   ganadores: Ganador[];
   playerId: string | null;
   onJugarDeNuevo: () => void;
+  onSalir: () => void;
 }) {
   const [frase] = useState(fraseAbueloAleatoria);
   const gano = ganadores.some((ganador) => ganador.jugadorId === playerId);
@@ -51,13 +53,22 @@ export default function AnuncioGanador({
           {mensaje}
         </p>
         {!gano && <p className="max-w-xs italic text-ink/80">&ldquo;{frase}&rdquo;</p>}
-        <button
-          type="button"
-          onClick={onJugarDeNuevo}
-          className="mt-1 rounded-md border-2 border-wood-dark bg-acento px-4 py-2 font-bold uppercase text-parchment hover:brightness-110"
-        >
-          Jugar de nuevo
-        </button>
+        <div className="mt-1 flex gap-2">
+          <button
+            type="button"
+            onClick={onJugarDeNuevo}
+            className="rounded-md border-2 border-wood-dark bg-acento px-4 py-2 font-bold uppercase text-parchment hover:brightness-110"
+          >
+            Jugar de nuevo
+          </button>
+          <button
+            type="button"
+            onClick={onSalir}
+            className="rounded-md border-2 border-wood-dark bg-parchment-dark px-4 py-2 font-bold uppercase text-ink hover:brightness-95"
+          >
+            Salir
+          </button>
+        </div>
       </div>
     </div>
   );

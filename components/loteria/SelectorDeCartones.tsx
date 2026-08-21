@@ -21,7 +21,7 @@ export default function SelectorDeCartones({
       <p className="text-xs text-wood-dark/70">
         Cada cartón es único en la sala: el primero en tomarlo se lo lleva.
       </p>
-      <div className="mt-2 flex flex-wrap gap-2">
+      <div className="mt-2 grid w-full grid-cols-2 gap-2 sm:grid-cols-5">
         {IDS_CARTONES.map((cartonId) => {
           const seleccionado = cartonesSeleccionados.includes(cartonId);
           const ocupadoPorOtro = cartonesOcupados.find(
@@ -36,7 +36,7 @@ export default function SelectorDeCartones({
               disabled={deshabilitado}
               onClick={() => onSeleccionar(cartonId)}
               title={ocupadoPorOtro ? `Tomado por ${ocupadoPorOtro.nombre}` : undefined}
-              className={`rounded-md border-2 px-4 py-2 font-bold ${
+              className={`flex h-16 w-full flex-col items-center justify-center gap-0.5 rounded-md border-2 px-1 py-1 text-sm font-bold ${
                 seleccionado
                   ? "border-wood-dark bg-casa-green text-parchment"
                   : deshabilitado
@@ -44,9 +44,9 @@ export default function SelectorDeCartones({
                     : "border-wood-dark bg-casa-blue text-parchment hover:brightness-110"
               }`}
             >
-              Cartón {cartonId}
+              <span>Cartón {cartonId}</span>
               {ocupadoPorOtro && (
-                <span className="block text-[10px] font-normal normal-case">
+                <span className="w-full truncate text-center text-[10px] font-normal normal-case">
                   Tomado: {ocupadoPorOtro.nombre}
                 </span>
               )}

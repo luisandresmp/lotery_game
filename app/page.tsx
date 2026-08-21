@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import AnuncioGanador from "@/components/loteria/AnuncioGanador";
@@ -8,7 +9,10 @@ import CuentaRegresiva from "@/components/loteria/CuentaRegresiva";
 import ListaJugadores from "@/components/loteria/ListaJugadores";
 import MesaSuperior from "@/components/loteria/MesaSuperior";
 import ModoSwitch from "@/components/loteria/ModoSwitch";
+import NotificacionError from "@/components/loteria/NotificacionError";
+import PantallaCultural from "@/components/loteria/PantallaCultural";
 import SelectorDeCartones from "@/components/loteria/SelectorDeCartones";
+import UltimasFichas from "@/components/loteria/UltimasFichas";
 import Onboarding from "@/components/onboarding/Onboarding";
 import type {
   CartonEnJuego,
@@ -182,6 +186,14 @@ export default function Home() {
   const [estado, dispatch] = useReducer(reducer, estadoInicial);
   const playerIdRef = useRef<string | null>(null);
   const [onboardingCompleto, setOnboardingCompleto] = useState<boolean | null>(null);
+  const [panelSalaAbierto, setPanelSalaAbierto] = useState(false);
+  const [salioDeLaPartida, setSalioDeLaPartida] = useState(false);
+
+  useEffect(() => {
+    if (estado.partidaEstado !== "finalizada") {
+      setSalioDeLaPartida(false);
+    }
+  }, [estado.partidaEstado]);
 
   useEffect(() => {
     setOnboardingCompleto(window.sessionStorage.getItem(ONBOARDING_COMPLETO_KEY) === "true");
@@ -335,6 +347,10 @@ export default function Home() {
     }
   }, []);
 
+  const limpiarError = useCallback(() => {
+    dispatch({ type: "clear_error" });
+  }, []);
+
   const completarOnboarding = useCallback(() => {
     window.sessionStorage.setItem(ONBOARDING_COMPLETO_KEY, "true");
     setOnboardingCompleto(true);
@@ -360,34 +376,44 @@ export default function Home() {
     : estado.cartones;
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 p-6 lg:flex-row lg:items-start">
-      <div className="flex flex-1 flex-col gap-6 rounded-2xl border-4 border-wood-dark bg-parchment/90 p-4 shadow-xl backdrop-blur-sm sm:p-6">
-        <header className="flex flex-wrap items-center justify-between gap-3 rounded-xl border-4 border-wood-dark bg-wood px-5 py-3 shadow-md">
-          <h1 className="text-xl font-black uppercase tracking-wide text-parchment">
-            Lotería
-          </h1>
-          <p
-            aria-live="polite"
-            className="rounded-lg border-2 border-wood-dark bg-parchment px-3 py-1 font-bold text-ink"
-          >
-            Créditos: {estado.creditos}
-          </p>
+    <main
+      className={`mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 p-4 sm:p-6 lg:flex-row lg:items-start ${
+        estado.figurasCantadas.length > 0 ? "pt-16" : ""
+      }`}
+    >
+      <div className="flex flex-col gap-6 rounded-2xl border-4 border-wood-dark bg-parchment/90 p-4 shadow-xl backdrop-blur-sm sm:p-6 lg:flex-1">
+        <header className="flex flex-col items-center gap-3 rounded-xl border-4 border-wood-dark bg-wood px-5 py-3 shadow-md">
+          <Image
+            src="/logo_loteria.png"
+            alt="Lotería"
+            width={1781}
+            height={576}
+            priority
+            className="h-8 w-auto sm:h-10"
+          />
+          <div className="flex items-center gap-2">
+            <p
+              aria-live="polite"
+              className="rounded-lg border-2 border-wood-dark bg-parchment px-3 py-1 font-bold text-ink"
+            >
+              Créditos: {estado.creditos}
+            </p>
+            <button
+              type="button"
+              onClick={() => setPanelSalaAbierto(true)}
+              className="rounded-lg border-2 border-wood-dark bg-parchment px-3 py-1 font-bold text-ink lg:hidden"
+            >
+              <span aria-hidden="true">🎴</span> {estado.salaJugadores.length}
+              <span className="sr-only"> jugadores en la sala</span>
+            </button>
+          </div>
         </header>
-
-        {estado.error && (
-          <p
-            role="alert"
-            aria-live="polite"
-            className="rounded-lg border-2 border-acento bg-parchment p-2 font-medium text-acento"
-          >
-            {estado.error}
-          </p>
-        )}
 
         <MesaSuperior figurasCantadas={estado.figurasCantadas} />
 
         {enEspera && (
           <>
+            <ModoSwitch modo={estado.modo} onCambiar={cambiarModo} />
             <SelectorDeCartones
               creditos={estado.creditos}
               cartonesSeleccionados={estado.cartonesPrevisualizados}
@@ -398,7 +424,7 @@ export default function Home() {
               <button
                 type="button"
                 onClick={comenzarSorteo}
-                className="self-start rounded-lg border-2 border-wood-dark bg-acento px-5 py-2 font-bold uppercase text-parchment shadow-md hover:brightness-110"
+                className="self-center rounded-lg border-2 border-wood-dark bg-acento px-5 py-2 font-bold uppercase text-parchment shadow-md hover:brightness-110"
               >
                 Comenzar sorteo
               </button>
@@ -406,9 +432,7 @@ export default function Home() {
           </>
         )}
 
-        <ModoSwitch modo={estado.modo} onCambiar={cambiarModo} />
-
-        <div className="flex flex-wrap gap-6">
+        <div className="flex flex-wrap justify-center gap-6">
           {cartonesAMostrar.map((cartonEnJuego) => (
             <Carton
               key={cartonEnJuego.cartonId}
@@ -420,17 +444,42 @@ export default function Home() {
         </div>
       </div>
 
-      <ListaJugadores jugadores={estado.salaJugadores} />
+      <div className="hidden lg:block">
+        <ListaJugadores jugadores={estado.salaJugadores} />
+      </div>
 
       {/* Fuera del panel con backdrop-blur: ese filtro crea un containing block nuevo
           que rompería el position:fixed de estos overlays de pantalla completa. */}
-      {estado.partidaEstado === "finalizada" && estado.ganadores && (
-        <AnuncioGanador
-          ganadores={estado.ganadores}
-          playerId={estado.playerId}
-          onJugarDeNuevo={jugarDeNuevo}
-        />
+      <UltimasFichas figurasCantadas={estado.figurasCantadas} />
+      <NotificacionError mensaje={estado.error} onDesaparecer={limpiarError} />
+
+      {panelSalaAbierto && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 lg:hidden">
+          <div className="w-full max-w-sm">
+            <ListaJugadores jugadores={estado.salaJugadores} />
+            <button
+              type="button"
+              onClick={() => setPanelSalaAbierto(false)}
+              className="mt-3 w-full rounded-lg border-2 border-wood-dark bg-acento px-4 py-2 font-bold uppercase text-parchment shadow-md hover:brightness-110"
+            >
+              Cerrar
+            </button>
+          </div>
+        </div>
       )}
+
+      {estado.partidaEstado === "finalizada" &&
+        estado.ganadores &&
+        (salioDeLaPartida ? (
+          <PantallaCultural onJugarDeNuevo={jugarDeNuevo} />
+        ) : (
+          <AnuncioGanador
+            ganadores={estado.ganadores}
+            playerId={estado.playerId}
+            onJugarDeNuevo={jugarDeNuevo}
+            onSalir={() => setSalioDeLaPartida(true)}
+          />
+        ))}
 
       {estado.cuentaRegresiva !== null && <CuentaRegresiva segundos={estado.cuentaRegresiva} />}
 

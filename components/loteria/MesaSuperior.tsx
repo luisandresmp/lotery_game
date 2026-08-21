@@ -5,6 +5,10 @@ function figuraPorId(figuraId: string) {
 }
 
 export default function MesaSuperior({ figurasCantadas }: { figurasCantadas: string[] }) {
+  if (figurasCantadas.length === 0) {
+    return null;
+  }
+
   const ultimaFiguraId = figurasCantadas[figurasCantadas.length - 1];
 
   return (
