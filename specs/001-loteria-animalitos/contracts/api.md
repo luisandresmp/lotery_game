@@ -68,32 +68,49 @@ refrescar el contador si hacía falta. `cartonesSeleccionados` aquí es la lista
 { "error": "carton_ocupado" }
 ```
 
-## `POST /api/game/start`
+## `POST /api/game/ready`
 
-Dispara el inicio del sorteo (FR-017): cualquier jugador de la sala puede llamarla mientras la
-partida está en `espera` y al menos un jugador tiene al menos un cartón previsualizado.
-Seleccionar un cartón, por sí solo, ya **no** arranca el sorteo ni descuenta créditos — antes lo
-hacía automáticamente y salía "demasiado rápido", y además no dejaba cambiar de opinión sin
-gastar los únicos 2 créditos disponibles.
+**[Modificado]** Reemplaza a la antigua `POST /api/game/start`. Marca (o desmarca) al jugador
+actual como "listo" para arrancar el sorteo (FR-017). Ya **no** existe una acción única que
+cualquiera pueda usar para arrancar el sorteo para todos — cada jugador con al menos un cartón
+previsualizado ("participante") confirma individualmente, y el sorteo arranca automáticamente
+recién cuando **todos** los participantes están `listo` (nadie tiene que hacer un último clic
+extra: el servidor detecta la condición y arranca solo).
 
-En el momento en que se llama esta ruta, el servidor **convierte la previsualización de cada
-jugador de la sala en cartones en juego reales**, descontando 1 crédito por cada uno (FR-004) y
-vaciando su lista de previsualizados. Cada jugador recibe esa confirmación de forma privada por
-el evento SSE `cartones_confirmados` (ver abajo) antes de que arranque la cuenta regresiva.
+Si el jugador cambia su previsualización (`POST /api/game/select-cards`) después de haberse
+marcado listo, el servidor lo desmarca automáticamente — debe volver a llamar esta ruta.
 
-**Request body**: ninguno.
+**Request body**:
+```json
+{ "playerId": "uuid", "listo": true }
+```
+`listo` es opcional; por defecto `true` (cualquier valor distinto de `false` cuenta como `true`).
+Pasar `listo: false` permite que un jugador se "arrepienta" y se desmarque antes de que arranque
+el sorteo.
 
 **Response 200**:
 ```json
-{ "ok": true }
+{ "listo": true, "listos": 1, "totalParticipantes": 2 }
 ```
-Dispara la cuenta regresiva (`cuenta_regresiva`, ver evento SSE abajo); tras 3 segundos el
-servidor transiciona a `en_curso` y empieza a cantar fichas.
+`listos`/`totalParticipantes` reflejan el conteo justo después de aplicar este cambio — el
+cliente los usa para mostrar "X de Y listos". Si esta llamada fue la que completó la condición
+(todos listos), el servidor ya disparó `comenzarSorteoAhora()` internamente: convierte la
+previsualización de cada jugador de la sala en cartones en juego reales, descuenta 1 crédito por
+cada uno (FR-004), vacía las previsualizaciones, resetea `listo` a `false` para todos, y dispara
+la cuenta regresiva (`cuenta_regresiva`, ver evento SSE abajo) — por eso en ese caso puntual la
+respuesta trae `"listo": false` (ya se reseteó como parte del arranque). Cada jugador recibe la
+confirmación de sus cartones de forma privada por el evento SSE `cartones_confirmados` (ver
+abajo) antes de que arranque la cuenta regresiva. Tras 3 segundos el servidor transiciona a
+`en_curso` y empieza a cantar fichas.
 
-**Response 409** (nadie tiene cartones previsualizados, o la partida no está en `espera`, o ya
-hay una cuenta regresiva en curso):
+**Response 409** (el jugador que llama no tiene ningún cartón previsualizado):
 ```json
 { "error": "sin_cartones_seleccionados" }
+```
+
+**Response 409** (la partida no está en `espera`, o ya hay una cuenta regresiva en curso):
+```json
+{ "error": "partida_no_en_espera" }
 ```
 
 ## `POST /api/game/mark`
@@ -210,7 +227,7 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
     "ganadores": [],
     "premioTotal": 0,
     "premioPorGanador": 0,
-    "salaJugadores": [{ "id": "uuid", "nombre": "María", "cantidadCartones": 1 }],
+    "salaJugadores": [{ "id": "uuid", "nombre": "María", "cantidadCartones": 1, "listo": false }],
     "cartonesOcupados": [{ "cartonId": 3, "jugadorId": "uuid", "nombre": "María" }]
   }
   ```
@@ -219,9 +236,11 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
   junto con `ganadores` (FR-026), también en `0` fuera de `"finalizada"`. `cartonesPrevisualizados`
   solo tiene sentido mientras `partidaEstado` es `"espera"`. `salaJugadores` es el roster de
   jugadores con nombre ya registrado (FR-020) — solo incluye a quienes ya pasaron por
-  `POST /api/game/name`. `cartonesOcupados` lista, para **todos** los jugadores de la sala (no
-  solo el propio), qué cartones ya están tomados (previsualizados o en juego) y por quién — es lo
-  que permite pintar como no disponibles los cartones que ya eligió otro jugador (FR-024).
+  `POST /api/game/name`; su campo `listo` **[Nuevo, FR-017]** refleja si ese jugador ya confirmó
+  estar listo para arrancar el sorteo (siempre `false` fuera de `"espera"`). `cartonesOcupados`
+  lista, para **todos** los jugadores de la sala (no solo el propio), qué cartones ya están
+  tomados (previsualizados o en juego) y por quién — es lo que permite pintar como no disponibles
+  los cartones que ya eligió otro jugador (FR-024).
 - `ficha_cantada` — nueva figura sorteada.
   ```json
   { "figuraId": "chivo", "totalCantadas": 12 }
@@ -231,29 +250,30 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
   ```json
   { "cartonId": 3, "celda": 5, "marcada": true }
   ```
-- `cartones_confirmados` — se emite de forma privada a cada jugador justo cuando
-  `POST /api/game/start` convierte su previsualización en cartones en juego reales y descuenta
-  los créditos correspondientes (ver esa ruta arriba).
+- `cartones_confirmados` — se emite de forma privada a cada jugador justo cuando el último
+  participante se marca listo (`POST /api/game/ready`, FR-017) y `comenzarSorteoAhora()` convierte
+  su previsualización en cartones en juego reales, descontando los créditos correspondientes.
   ```json
   { "creditos": 0, "cartonesSeleccionados": [3, 7] }
   ```
 - `sala_estado` — se difunde a **todos** los jugadores de la sala cada vez que cambia el roster
-  (alguien registra su nombre) o la disponibilidad de cartones (alguien previsualiza/deselecciona,
-  se comprometen al comenzar el sorteo, o se limpian al reiniciar la partida). Trae el snapshot
-  completo, no un delta (FR-020, FR-024).
+  (alguien registra su nombre), la disponibilidad de cartones (alguien previsualiza/deselecciona,
+  se comprometen al comenzar el sorteo, o se limpian al reiniciar la partida), o el estado
+  `listo` de cualquier jugador (`POST /api/game/ready`, FR-017). Trae el snapshot completo, no un
+  delta (FR-020, FR-024).
   ```json
   {
     "jugadores": [
-      { "id": "uuid", "nombre": "María", "cantidadCartones": 1 },
-      { "id": "uuid2", "nombre": "Luis", "cantidadCartones": 0 }
+      { "id": "uuid", "nombre": "María", "cantidadCartones": 1, "listo": true },
+      { "id": "uuid2", "nombre": "Luis", "cantidadCartones": 1, "listo": false }
     ],
     "cartonesOcupados": [{ "cartonId": 3, "jugadorId": "uuid", "nombre": "María" }]
   }
   ```
-- `cuenta_regresiva` — cuenta regresiva sincronizada tras `POST /api/game/start` (FR-018); se
-  emite una vez por segundo con `segundos` descendiendo 3, 2, 1. `partidaEstado` sigue siendo
-  `"espera"` durante estos eventos; el evento `partida_estado` con `"en_curso"` llega justo
-  después del último tick.
+- `cuenta_regresiva` — cuenta regresiva sincronizada una vez que todos los participantes están
+  listos (FR-017, FR-018); se emite una vez por segundo con `segundos` descendiendo 3, 2, 1.
+  `partidaEstado` sigue siendo `"espera"` durante estos eventos; el evento `partida_estado` con
+  `"en_curso"` llega justo después del último tick.
   ```json
   { "segundos": 3 }
   ```

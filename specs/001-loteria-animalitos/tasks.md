@@ -498,6 +498,42 @@ lo que ya no debería sentirse que siempre ganan los mismos.
 
 ---
 
+## Phase 14: "Todos listos" — arranque del sorteo requiere confirmación de cada participante
+
+**Purpose**: El producto reportó que, con la mecánica anterior (`POST /api/game/start`), un solo
+jugador podía arrancar el sorteo para toda la sala sin que el resto hubiera terminado de elegir
+sus cartones — sensación de sala real, pero injusta para quien todavía estaba decidiendo.
+Reemplaza esa acción única por una confirmación individual ("Estoy listo") por participante, con
+un contador visible de cuántos faltan (FR-017, `[Modificado]`).
+
+- [X] T087 [P] En `lib/game/types.ts`: agregar `listo: boolean` a `Jugador` y a `JugadorSala`
+- [X] T088 En `lib/game/state.ts`: `unirseJugador` inicializa `listo: false`; `obtenerRosterSala`
+  incluye `listo`; `seleccionarCarton` resetea `listo = false` en ambas ramas
+  (seleccionar/deseleccionar); `reiniciarPartida` resetea `listo = false` para todos
+- [X] T089 En `lib/game/state.ts`: eliminar `iniciarSorteo()`; agregar `jugadoresParticipantes()`
+  (jugadores con `cartonesPrevisualizados.length > 0`), `marcarListo(playerId, listo)` (valida
+  `partida.estado === "espera"` y que el jugador tenga cartones previsualizados; actualiza
+  `listo`, emite `sala_estado`, y dispara `comenzarSorteoAhora()` si todos los participantes ya
+  están listos) y la función privada `comenzarSorteoAhora()` (convierte previsualizaciones en
+  cartones en juego, descuenta créditos, resetea `listo`, y arranca la cuenta regresiva)
+- [X] T090 [P] Eliminar `app/api/game/start/route.ts`; crear `app/api/game/ready/route.ts` que
+  llama a `marcarListo` y devuelve `{ listo, listos, totalParticipantes }` (409 con el `error` de
+  `marcarListo` si falla)
+- [X] T091 En `app/page.tsx`: eliminar el callback `comenzarSorteo`; agregar `marcarListo` (POST a
+  `/api/game/ready`) y las variables derivadas `miEntradaEnSala`, `yoListo`, `participantes`,
+  `cantidadListos`, `faltanPorConfirmar` (todas derivadas de `estado.salaJugadores`, sin nuevo
+  estado de reducer); reemplazar el botón "Comenzar sorteo" por un toggle "Estoy listo" con texto
+  "X de Y listos — falta: ..." (`aria-live="polite"`)
+- [X] T092 Verificar `tsc`, `next lint` y `vitest run` limpios; verificar manualmente con 2
+  jugadores vía curl contra un `next dev` aislado: P1 se marca listo solo → la partida sigue en
+  `espera` (`listos: 1, totalParticipantes: 2`); P2 también se marca listo → arranca la cuenta
+  regresiva automáticamente y, tras 3s, `partidaEstado` pasa a `en_curso`
+
+**Checkpoint**: nadie puede arrancar el sorteo por el resto de la sala; el sorteo arranca solo
+cuando todos los que eligieron cartones confirmaron estar listos, con visibilidad de quién falta.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

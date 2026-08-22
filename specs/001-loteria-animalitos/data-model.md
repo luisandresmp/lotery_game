@@ -61,26 +61,33 @@ Instancia de un `Cartón` en poder de un `Jugador` dentro de la `Partida` actual
 | `creditos` | `number` | Inicia en `2` (FR-003). No baja de 0. Nunca queda por debajo de 2 al empezar una partida nueva, pero puede subir por encima de 2 y quedarse ahí si el jugador ganó un premio (FR-015/FR-026, versión de prueba). |
 | `modo` | `"manual" \| "automatico"` | Inicia en `"manual"`. **[Modificado]** Solo se puede cambiar mientras `Partida.estado === "espera"` (FR-009) — `cambiarModo()` en `lib/game/state.ts` valida esto server-side, no solo la UI. |
 | `cartonesPrevisualizados` | `number[]` | IDs de cartón que el jugador está considerando mientras la partida está en `"espera"`. Gratis y libremente editable (FR-002); no descuenta créditos. Solo tiene sentido durante `"espera"`. |
-| `cartones` | `CartonEnJuego[]` | Cartones **en juego** reales, con sus marcas. Vacío hasta que `POST /api/game/start` convierte `cartonesPrevisualizados` en `cartones` (FR-004, FR-017). |
+| `cartones` | `CartonEnJuego[]` | Cartones **en juego** reales, con sus marcas. Vacío hasta que se confirma el sorteo (FR-004, FR-017) y `cartonesPrevisualizados` se convierte en `cartones`. |
+| `listo` | `boolean` | **[Nuevo, FR-017]** `true` si el jugador confirmó "Estoy listo" para arrancar el sorteo. Inicia en `false`; vuelve a `false` cada vez que cambia `cartonesPrevisualizados` (agrega o quita un cartón, ver `seleccionarCarton` en `lib/game/state.ts`) o al reiniciar la partida (`POST /api/game/restart`). Solo tiene sentido mientras `Partida.estado === "espera"`. |
 | `conectado` | `boolean` | `false` mientras la conexión SSE está caída (edge case de desconexión). Lo actualiza la propia ruta `GET /api/game/stream` al abrir/cerrar la conexión (ver contracts/api.md). |
 
 **Regla de previsualización → compromiso de créditos**: agregar un cartón a
 `cartonesPrevisualizados` requiere `cartonesPrevisualizados.length < creditos` **y** que ningún
 otro `Jugador` de la sala ya tenga ese `cartonId` en su propio `cartonesPrevisualizados` o
 `cartones` (FR-024, exclusividad — ver `CartonOcupado` más arriba); no toca `creditos` ni
-`cartones` todavía, y se puede deshacer libremente (`deseleccionar`), liberando el cartón al
-instante para el resto de la sala. Recién cuando
-se llama `POST /api/game/start`, por cada id en `cartonesPrevisualizados` de cada jugador de la
-sala: `creditos -= 1`, se agrega un `CartonEnJuego` a `cartones`, y `cartonesPrevisualizados` se
-vacía. No hay flujo para "devolver" un crédito por deseleccionar (fuera de alcance: compra de
-créditos) — pero sí hay una forma de ganar más, ver FR-026 más abajo.
+`cartones` todavía, se pone `listo = false` (si estaba en `true`), y se puede deshacer libremente
+(`deseleccionar`), liberando el cartón al instante para el resto de la sala.
+
+**[Modificado, FR-017] Regla de "todos listos" → compromiso de créditos**: ya no hay una acción
+única de "Comenzar sorteo". Cada jugador con `cartonesPrevisualizados.length > 0` (un
+"participante") llama `POST /api/game/ready` para marcarse `listo = true`. En cuanto **todos**
+los participantes de la sala están `listo`, `comenzarSorteoAhora()` corre automáticamente (sin
+que nadie tenga que hacer un clic extra): por cada id en `cartonesPrevisualizados` de cada
+jugador de la sala, `creditos -= 1`, se agrega un `CartonEnJuego` a `cartones`,
+`cartonesPrevisualizados` se vacía, y `listo` vuelve a `false` para todos (limpio para la
+siguiente partida). No hay flujo para "devolver" un crédito por deseleccionar (fuera de alcance:
+compra de créditos) — pero sí hay una forma de ganar más, ver FR-026 más abajo.
 
 **[Modificado]** Al volver a `espera` tras `POST /api/game/restart`: `creditos` pasa a
 `Math.max(creditos, 2)` — nunca baja de 2 (siempre se puede seguir jugando, versión de prueba),
 pero **no pisa** un saldo mayor si el jugador venía de ganar un premio (FR-026); antes se
 reiniciaba siempre a 2 en punto, lo que habría vaciado cualquier premio ganado apenas terminada
-esa partida. `cartones` y `cartonesPrevisualizados` se vacían igual que antes — la instancia de
-`Jugador` se conserva (mismo `id`), solo se resetean estos campos.
+esa partida. `cartones`, `cartonesPrevisualizados` y `listo` se vacían/resetean igual — la
+instancia de `Jugador` se conserva (mismo `id`), solo se resetean estos campos.
 
 ## JugadorSala
 
@@ -92,6 +99,7 @@ exponer créditos ni el detalle de sus cartones al resto de los jugadores.
 | `id` | `string` | Mismo `id` que el `Jugador`. |
 | `nombre` | `string` | Solo se incluyen en el roster los jugadores con `nombre !== null`. |
 | `cantidadCartones` | `number` | `cartonesPrevisualizados.length + cartones.length` del `Jugador` — un solo número que es correcto tanto en `espera` (previsualizando) como en `en_curso`/`finalizada` (comprometidos), porque un cartón nunca está en las dos listas a la vez. |
+| `listo` | `boolean` | **[Nuevo, FR-017]** Copia pública de `Jugador.listo`, para que el resto de la sala vea en tiempo real quién ya confirmó y quién falta. |
 
 ## CartonOcupado
 
@@ -144,7 +152,7 @@ Al llamar `finalizarPartida(ganadores)` con `ganadores.length > 0`, antes de emi
 ### Transiciones de Estado
 
 ```text
-espera ──(cualquier jugador llama POST /api/game/start, FR-017; hay ≥1 cartón seleccionado)──>
+espera ──(todos los participantes llaman POST /api/game/ready con listo=true, FR-017)──>
   [cuenta regresiva 3-2-1, FR-018] ──(automático tras 3s)──> en_curso
 en_curso ──(algún CartonEnJuego completa un patrón)──> finalizada (con ganadores)
 en_curso ──(bolsa.figurasRestantes se agota sin ganador)──> finalizada (sin ganadores)
@@ -153,9 +161,10 @@ finalizada ──(cualquier jugador llama POST /api/game/restart, FR-016)──>
 
 La "cuenta regresiva" **no** es un valor propio de `Partida.estado` — durante esos 3 segundos
 `estado` sigue siendo `"espera"`; es una secuencia de eventos SSE (`cuenta_regresiva`) más una
-bandera interna (`cuentaRegresivaActiva`) que evita que dos llamados a `/start` casi simultáneos
-disparen dos cuentas regresivas superpuestas. Al llegar a 0, el servidor recién ahí ejecuta la
-transición real a `en_curso` (creación de la bolsa, arranque del temporizador de sorteo).
+bandera interna (`cuentaRegresivaActiva`) que evita que el último `POST /api/game/ready` dispare
+dos cuentas regresivas superpuestas (y que bloquea nuevos cambios de `listo`/previsualización
+mientras corre). Al llegar a 0, el servidor recién ahí ejecuta la transición real a `en_curso`
+(creación de la bolsa, arranque del temporizador de sorteo).
 
 La transición `finalizada → espera` solo puede dispararla explícitamente un jugador vía
 `POST /api/game/restart` (ver contracts/api.md) — no ocurre automáticamente por temporizador, para

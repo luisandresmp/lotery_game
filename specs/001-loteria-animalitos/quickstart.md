@@ -21,13 +21,18 @@
    **gratis y reversible**: puede agregar y quitar cartones de la previsualización tantas veces
    como quiera sin gastar créditos, y ve el grid real de cada uno que previsualiza (`Carton` en
    modo no interactivo) para decidir con confianza.
-3. Con al menos un cartón previsualizado, aparece el botón "Comenzar sorteo". Al pulsarlo
-   (cualquier jugador de la sala puede hacerlo), `POST /api/game/start` **recién ahí** descuenta
-   1 crédito por cada cartón previsualizado de cada jugador de la sala y los convierte en
-   cartones en juego reales (evento privado `cartones_confirmados`), y dispara una cuenta
+3. Con al menos un cartón previsualizado, aparece el botón "Estoy listo". Al pulsarlo, llama a
+   `POST /api/game/ready` y se ve "X de Y listos — falta: ..." con quién más falta por confirmar
+   en la sala (FR-017). El sorteo **no** arranca hasta que **todos** los jugadores con al menos un
+   cartón previsualizado están listos — ya no alcanza con que un solo jugador lo pulse por todos.
+   En cuanto el último participante confirma, el servidor arranca solo, sin ningún clic extra:
+   descuenta 1 crédito por cada cartón previsualizado de cada jugador de la sala y los convierte
+   en cartones en juego reales (evento privado `cartones_confirmados`), y dispara una cuenta
    regresiva sincronizada (eventos SSE `cuenta_regresiva`: 3, 2, 1) que ven todos los jugadores;
    al llegar a 0 la partida pasa a `en_curso` y el servidor empieza a cantar figuras cada
-   `intervaloSorteoMs` (por defecto ~4s), transmitidas por SSE como eventos `ficha_cantada`.
+   `intervaloSorteoMs` (por defecto ~4s), transmitidas por SSE como eventos `ficha_cantada`. Si un
+   jugador cambia su previsualización después de haberse marcado listo, vuelve a quedar "no
+   listo" automáticamente.
 4. El jugador ve la `MesaSuperior` actualizarse en tiempo real. En modo manual (por defecto), hace
    clic en la figura correspondiente dentro de su `Carton` — la UI llama a
    `POST /api/game/mark`; si el servidor confirma, llega un evento `marca_actualizada` por SSE y
@@ -54,8 +59,12 @@
   confirmar que un tercero se rechaza (409 `creditos_insuficientes`) aunque ningún crédito se
   haya gastado todavía. Quitar uno de la previsualización y confirmar que se puede reemplazar por
   otro sin límite de intentos (cambiar de opinión libremente).
-- Pulsar "Comenzar sorteo" y confirmar que **recién ahí** bajan los créditos (evento
-  `cartones_confirmados`) y se ve/oye la cuenta 3, 2, 1 antes de la primera ficha.
+- Con dos jugadores en la sala, cada uno con un cartón previsualizado: que solo uno pulse "Estoy
+  listo" y confirmar que la partida **sigue en `espera`** ("1 de 2 listos — falta: [el otro
+  nombre]"); que el segundo también pulse "Estoy listo" y confirmar que **recién ahí** arranca
+  solo, bajan los créditos (evento `cartones_confirmados`) y se ve/oye la cuenta 3, 2, 1 antes de
+  la primera ficha. Confirmar además que si un jugador cambia su previsualización después de
+  marcarse listo, el botón vuelve a mostrar "Estoy listo" (no listo) y el contador lo refleja.
 - Con dos pestañas del navegador abiertas en la misma URL, confirmar que ambas reciben la misma
   secuencia de `ficha_cantada` al mismo tiempo (SC-002).
 - Intentar marcar una figura no cantada aún → debe rechazarse (409 `figura_no_cantada`).

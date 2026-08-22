@@ -67,6 +67,7 @@ export function unirseJugador(playerIdExistente: string | null): Jugador {
     modo: "manual",
     cartones: [],
     cartonesPrevisualizados: [],
+    listo: false,
     conectado: false,
   };
   partida.jugadores.push(jugador);
@@ -89,6 +90,7 @@ export function obtenerRosterSala(): JugadorSala[] {
       id: jugador.id,
       nombre: jugador.nombre,
       cantidadCartones: jugador.cartonesPrevisualizados.length + jugador.cartones.length,
+      listo: jugador.listo,
     }));
 }
 
@@ -174,6 +176,7 @@ export function seleccionarCarton(
     jugador.cartonesPrevisualizados = jugador.cartonesPrevisualizados.filter(
       (id) => id !== cartonId
     );
+    jugador.listo = false;
     emitirEstadoSala();
     return { ok: true, jugador };
   }
@@ -190,25 +193,50 @@ export function seleccionarCarton(
   }
 
   jugador.cartonesPrevisualizados.push(cartonId);
+  jugador.listo = false;
   emitirEstadoSala();
   return { ok: true, jugador };
 }
 
-type ResultadoInicio =
-  | { ok: true }
+function jugadoresParticipantes(): Jugador[] {
+  return partida.jugadores.filter((j) => j.cartonesPrevisualizados.length > 0);
+}
+
+type ResultadoListo =
+  | { ok: true; listo: boolean; listos: number; totalParticipantes: number }
   | { ok: false; error: "sin_cartones_seleccionados" | "partida_no_en_espera" };
 
-export function iniciarSorteo(): ResultadoInicio {
+/**
+ * Ya no arranca el sorteo cualquier jugador con solo darle a un botón — ahora es "todos
+ * listos": cada jugador que previsualizó al menos un cartón marca que está listo, y el sorteo
+ * arranca solo (automáticamente, sin un último clic extra de nadie) en cuanto TODOS los
+ * participantes de esa ronda están listos. Un jugador que cambia su previsualización (agrega o
+ * quita un cartón) queda "no listo" de nuevo — ver seleccionarCarton — para no arrancar con una
+ * elección vieja que ya no refleja lo que tiene elegido.
+ */
+export function marcarListo(playerId: string, listo: boolean): ResultadoListo {
   if (partida.estado !== "espera" || estadoGlobal.cuentaRegresivaActiva) {
     return { ok: false, error: "partida_no_en_espera" };
   }
-  const hayCartonesPrevisualizados = partida.jugadores.some(
-    (j) => j.cartonesPrevisualizados.length > 0
-  );
-  if (!hayCartonesPrevisualizados) {
+  const jugador = obtenerJugador(playerId);
+  if (!jugador || jugador.cartonesPrevisualizados.length === 0) {
     return { ok: false, error: "sin_cartones_seleccionados" };
   }
 
+  jugador.listo = listo;
+  emitirEstadoSala();
+
+  const participantes = jugadoresParticipantes();
+  const listos = participantes.filter((j) => j.listo).length;
+
+  if (listo && participantes.length > 0 && participantes.every((j) => j.listo)) {
+    comenzarSorteoAhora();
+  }
+
+  return { ok: true, listo: jugador.listo, listos, totalParticipantes: participantes.length };
+}
+
+function comenzarSorteoAhora(): void {
   for (const jugador of partida.jugadores) {
     for (const cartonId of jugador.cartonesPrevisualizados) {
       const cartonBase = obtenerCarton(cartonId);
@@ -221,6 +249,7 @@ export function iniciarSorteo(): ResultadoInicio {
       jugador.cartones.push(nuevoCarton);
     }
     jugador.cartonesPrevisualizados = [];
+    jugador.listo = false;
     emitirAJugador(jugador.id, "cartones_confirmados", {
       creditos: jugador.creditos,
       cartonesSeleccionados: jugador.cartones.map((c) => c.cartonId),
@@ -230,7 +259,6 @@ export function iniciarSorteo(): ResultadoInicio {
 
   estadoGlobal.cuentaRegresivaActiva = true;
   emitirCuentaRegresiva(3);
-  return { ok: true };
 }
 
 function emitirCuentaRegresiva(segundosRestantes: number): void {
@@ -313,6 +341,7 @@ export function reiniciarPartida(): ResultadoReinicio {
     jugador.creditos = Math.max(jugador.creditos, CREDITOS_INICIALES);
     jugador.cartones = [];
     jugador.cartonesPrevisualizados = [];
+    jugador.listo = false;
     emitirAJugador(jugador.id, "creditos_actualizados", { creditos: jugador.creditos });
   }
   emitirATodos("partida_estado", { estado: "espera" });

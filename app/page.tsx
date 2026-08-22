@@ -316,11 +316,23 @@ export default function Home() {
     [estado.cartonesPrevisualizados]
   );
 
-  const comenzarSorteo = useCallback(async () => {
-    const respuesta = await fetch("/api/game/start", { method: "POST" });
+  const marcarListo = useCallback(async (listo: boolean) => {
+    const playerId = playerIdRef.current;
+    if (!playerId) return;
+    const respuesta = await fetch("/api/game/ready", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playerId, listo }),
+    });
     if (!respuesta.ok) {
       const datos = await respuesta.json();
-      dispatch({ type: "error", mensaje: `No se pudo comenzar: ${datos.error}` });
+      const mensajes: Record<string, string> = {
+        sin_cartones_seleccionados: "Elegí al menos un cartón antes de marcarte como listo.",
+      };
+      dispatch({
+        type: "error",
+        mensaje: mensajes[datos.error] ?? "No se pudo actualizar tu estado.",
+      });
     }
   }, []);
 
@@ -397,6 +409,12 @@ export default function Home() {
     ? estado.cartonesPrevisualizados.map((cartonId) => ({ cartonId, marcas: [...CELDAS_VACIAS] }))
     : estado.cartones;
 
+  const miEntradaEnSala = estado.salaJugadores.find((j) => j.id === estado.playerId);
+  const yoListo = miEntradaEnSala?.listo ?? false;
+  const participantes = estado.salaJugadores.filter((j) => j.cantidadCartones > 0);
+  const cantidadListos = participantes.filter((j) => j.listo).length;
+  const faltanPorConfirmar = participantes.filter((j) => !j.listo).map((j) => j.nombre);
+
   return (
     <main
       className={`mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 p-4 sm:p-6 lg:flex-row lg:items-start ${
@@ -443,13 +461,25 @@ export default function Home() {
               onSeleccionar={seleccionarCarton}
             />
             {estado.cartonesPrevisualizados.length > 0 && (
-              <button
-                type="button"
-                onClick={comenzarSorteo}
-                className="self-center rounded-lg border-2 border-wood-dark bg-acento px-5 py-2 font-bold uppercase text-parchment shadow-md hover:brightness-110"
-              >
-                Comenzar sorteo
-              </button>
+              <div className="flex flex-col items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => marcarListo(!yoListo)}
+                  aria-pressed={yoListo}
+                  className={`rounded-lg border-2 border-wood-dark px-5 py-2 font-bold uppercase text-parchment shadow-md hover:brightness-110 ${
+                    yoListo ? "bg-casa-green" : "bg-acento"
+                  }`}
+                >
+                  {yoListo ? "✓ Estoy listo" : "Estoy listo"}
+                </button>
+                {participantes.length > 0 && (
+                  <p aria-live="polite" className="text-sm font-semibold text-wood-dark">
+                    {cantidadListos} de {participantes.length} listos
+                    {faltanPorConfirmar.length > 0 &&
+                      ` — falta: ${faltanPorConfirmar.join(", ")}`}
+                  </p>
+                )}
+              </div>
             )}
           </>
         )}

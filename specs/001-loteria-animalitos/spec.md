@@ -118,6 +118,14 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
 - ¿Qué pasa si un jugador intenta marcar manualmente una figura que no está en ninguno de sus
   cartones o que no ha salido todavía? El sistema MUST ignorar/rechazar esa acción sin afectar
   el resto del juego.
+- **[Nuevo]** ¿Qué pasa si un jugador se marca "listo" (FR-017) y luego, antes de que el resto
+  confirme, cambia su previsualización de cartones? El sistema MUST desmarcarlo como listo
+  automáticamente; debe volver a confirmar tras el cambio para que se lo vuelva a contar entre
+  los jugadores listos.
+- **[Nuevo]** ¿Qué pasa si un jugador entra a la sala pero nunca previsualiza ningún cartón
+  mientras los demás sí y se marcan listos? Ese jugador sin cartones no cuenta como
+  "participante" para efectos de FR-017 — el sorteo puede arrancar sin que él confirme nada,
+  porque no tiene nada en juego todavía.
 
 ## Requirements *(mandatory)*
 
@@ -184,11 +192,19 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
   bolsa de fichas sin ganador), el sistema MUST permitir iniciar una nueva partida en la misma
   sala pública, con una nueva bolsa de fichas completa y con los créditos de cada jugador
   recargados a 2 (FR-015).
-- **FR-017**: El sistema MUST esperar una acción explícita de algún jugador ("Comenzar sorteo")
-  antes de iniciar el sorteo — previsualizar un cartón por sí solo NO MUST arrancar el sorteo
-  automáticamente ni descontar créditos. La acción solo está disponible cuando al menos un
-  jugador de la sala tiene al menos un cartón previsualizado, y es el momento en que la
-  previsualización de cada jugador se compromete (descuento de créditos incluido, FR-004).
+- **FR-017**: **[Modificado]** El sistema MUST esperar a que **todos** los jugadores con al menos
+  un cartón previsualizado se marquen individualmente como "listo" antes de iniciar el sorteo —
+  previsualizar un cartón por sí solo NO MUST arrancar el sorteo automáticamente ni descontar
+  créditos, y tampoco alcanza con que un solo jugador confirme por todos. En cuanto el último
+  jugador participante (con ≥1 cartón previsualizado) se marca listo, el sorteo arranca
+  automáticamente para toda la sala, sin un clic adicional de nadie; ese es el momento en que la
+  previsualización de cada jugador se compromete (descuento de créditos incluido, FR-004). El
+  sistema MUST mostrar en todo momento cuántos jugadores ya están listos sobre el total de
+  participantes, y quiénes faltan por confirmar. Si un jugador cambia su previsualización
+  (agrega o quita un cartón) después de haberse marcado listo, el sistema MUST volver a marcarlo
+  como no listo — su confirmación anterior ya no refleja lo que tiene elegido. Reemplaza el
+  requisito original, en el que un único jugador ("Comenzar sorteo") arrancaba el sorteo para
+  toda la sala sin que el resto tuviera que confirmar nada.
 - **FR-018**: Entre la acción de "Comenzar sorteo" y el primer sorteo real de una ficha, el
   sistema MUST mostrar una cuenta regresiva (3, 2, 1) sincronizada para todos los jugadores de la
   sala, dándoles tiempo a prepararse antes de que empiecen a salir fichas.
@@ -241,7 +257,9 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
 
 - **Jugador**: Persona que participa en una partida. Atributos clave: identificador, nombre
   (registrado en el onboarding, o ninguno si todavía no lo hizo), saldo de créditos disponibles,
-  modo de marcado activo (manual/automático), cartones seleccionados en la partida actual.
+  modo de marcado activo (manual/automático), cartones seleccionados en la partida actual, y si
+  está marcado como "listo" para arrancar el sorteo (FR-017) — se reinicia a no-listo cada vez
+  que cambia su previsualización de cartones o que comienza una partida nueva.
 - **Cartón**: Una de las 10 plantillas predefinidas de cuadrícula 4x4. Atributos clave:
   identificador (1–10), disposición fija de 16 figuras, estado de marcado (qué posiciones están
   marcadas) por jugador que lo esté usando. Exclusivo por sala: como máximo un jugador a la vez

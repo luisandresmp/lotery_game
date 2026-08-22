@@ -39,6 +39,7 @@ export interface Jugador {
   modo: Modo;
   cartones: CartonEnJuego[];
   cartonesPrevisualizados: number[];
+  listo: boolean;
   conectado: boolean;
 }
 
@@ -46,6 +47,7 @@ export interface JugadorSala {
   id: string;
   nombre: string;
   cantidadCartones: number;
+  listo: boolean;
 }
 
 export interface CartonOcupado {
