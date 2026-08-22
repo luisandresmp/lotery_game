@@ -534,6 +534,34 @@ cuando todos los que eligieron cartones confirmaron estar listos, con visibilida
 
 ---
 
+## Phase 15: Bug — nombre "fantasma" tras reiniciar el servidor en la misma pestaña
+
+**Purpose**: El producto reportó que, al reiniciar el proyecto y recargar en la misma pestaña del
+navegador, el nombre del jugador "se borraba" y el botón "Estoy listo" no reflejaba nada
+visualmente. Causa raíz: el estado del servidor vive solo en memoria (FR-020) — al reiniciar,
+`unirseJugador` crea un `Jugador` nuevo con `nombre: null` para ese `playerId`, pero la bandera
+`loteria-onboarding-completo` en `sessionStorage` del navegador sigue en `"true"` de la sesión
+anterior, así que el `Onboarding` (único flujo que llama `POST /api/game/name`) nunca se vuelve a
+mostrar. Como `obtenerRosterSala()` filtra a los jugadores sin nombre, ese jugador queda invisible
+en `salaJugadores` para siempre en esa pestaña — su propio `yoListo` en el cliente nunca puede
+calcularse (FR-017, FR-023).
+
+- [X] T093 [P] En `app/api/game/join/route.ts`: incluir `nombre: jugador.nombre` en la respuesta
+- [X] T094 En `app/page.tsx`: tras `POST /api/game/join`, derivar `onboardingCompleto` del
+  `nombre` que devuelve el servidor (no solo de la bandera de `sessionStorage`); si el servidor
+  no tiene nombre para ese `playerId`, limpiar la bandera vieja y forzar que el onboarding se
+  vuelva a mostrar
+- [X] T095 Verificar `tsc` y `next lint` limpios; reproducir el bug con curl contra un `next dev`
+  aislado: registrar nombre, reiniciar el servidor, volver a llamar `join` con el mismo
+  `playerId` y confirmar que la respuesta trae `"nombre": null` (la señal que el cliente usa para
+  re-mostrar el onboarding)
+
+**Checkpoint**: un reinicio del servidor durante una sesión de navegador ya no deja a un jugador
+con nombre "fantasma" — el cliente detecta la inconsistencia contra la verdad del servidor y le
+vuelve a pedir el nombre.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

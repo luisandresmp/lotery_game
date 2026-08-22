@@ -11,6 +11,7 @@ export async function POST(request: NextRequest) {
 
   return NextResponse.json({
     playerId: jugador.id,
+    nombre: jugador.nombre,
     creditos: jugador.creditos,
     cartonesDisponibles: cartones.map((carton) => carton.id),
     partidaEstado: obtenerPartida().estado,

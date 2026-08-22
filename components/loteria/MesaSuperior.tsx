@@ -1,8 +1,4 @@
-import { figuras } from "@/lib/game/figuras";
-
-function figuraPorId(figuraId: string) {
-  return figuras.find((figura) => figura.id === figuraId);
-}
+import { obtenerFigura } from "@/lib/game/figuras";
 
 export default function MesaSuperior({ figurasCantadas }: { figurasCantadas: string[] }) {
   if (figurasCantadas.length === 0) {
@@ -18,7 +14,7 @@ export default function MesaSuperior({ figurasCantadas }: { figurasCantadas: str
       </h2>
       <ul className="mt-2 flex flex-wrap gap-2">
         {figurasCantadas.map((figuraId) => {
-          const figura = figuraPorId(figuraId);
+          const figura = obtenerFigura(figuraId);
           if (!figura) return null;
           const esLaUltima = figuraId === ultimaFiguraId;
           return (

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import AnuncioGanador from "@/components/loteria/AnuncioGanador";
+import BotonVoz from "@/components/loteria/BotonVoz";
 import Carton from "@/components/loteria/Carton";
 import CuentaRegresiva from "@/components/loteria/CuentaRegresiva";
 import ListaJugadores from "@/components/loteria/ListaJugadores";
@@ -14,6 +15,7 @@ import PantallaCultural from "@/components/loteria/PantallaCultural";
 import SelectorDeCartones from "@/components/loteria/SelectorDeCartones";
 import UltimasFichas from "@/components/loteria/UltimasFichas";
 import Onboarding from "@/components/onboarding/Onboarding";
+import { obtenerFigura } from "@/lib/game/figuras";
 import type {
   CartonEnJuego,
   CartonOcupado,
@@ -25,6 +27,7 @@ import type {
 
 const PLAYER_ID_KEY = "loteria-player-id";
 const ONBOARDING_COMPLETO_KEY = "loteria-onboarding-completo";
+const VOZ_ACTIVA_KEY = "loteria-voz-activa";
 const CELDAS_VACIAS = Array.from({ length: 16 }, () => false);
 
 interface EstadoUI {
@@ -200,6 +203,10 @@ export default function Home() {
   const [onboardingCompleto, setOnboardingCompleto] = useState<boolean | null>(null);
   const [panelSalaAbierto, setPanelSalaAbierto] = useState(false);
   const [salioDeLaPartida, setSalioDeLaPartida] = useState(false);
+  const [vozActiva, setVozActiva] = useState(false);
+  const [vozDisponible, setVozDisponible] = useState(false);
+  const cantidadFigurasPreviaRef = useRef(0);
+  const vocesDisponiblesRef = useRef<SpeechSynthesisVoice[]>([]);
 
   useEffect(() => {
     if (estado.partidaEstado !== "finalizada") {
@@ -209,7 +216,64 @@ export default function Home() {
 
   useEffect(() => {
     setOnboardingCompleto(window.sessionStorage.getItem(ONBOARDING_COMPLETO_KEY) === "true");
+    const soportaVoz = typeof window.speechSynthesis !== "undefined";
+    setVozDisponible(soportaVoz);
+    setVozActiva(window.sessionStorage.getItem(VOZ_ACTIVA_KEY) === "true");
+    if (!soportaVoz) return;
+
+    const cargarVoces = () => {
+      vocesDisponiblesRef.current = window.speechSynthesis.getVoices();
+    };
+    cargarVoces();
+    window.speechSynthesis.addEventListener("voiceschanged", cargarVoces);
+    return () => window.speechSynthesis.removeEventListener("voiceschanged", cargarVoces);
   }, []);
+
+  const hablar = useCallback((texto: string) => {
+    if (typeof window.speechSynthesis === "undefined") return;
+    window.speechSynthesis.cancel();
+    const mensaje = new SpeechSynthesisUtterance(texto);
+    const voces = vocesDisponiblesRef.current;
+    const vozEnEspanol =
+      voces.find((voz) => voz.lang.toLowerCase().startsWith("es-ve")) ??
+      voces.find((voz) => voz.lang.toLowerCase().startsWith("es"));
+    if (vozEnEspanol) {
+      mensaje.voice = vozEnEspanol;
+      mensaje.lang = vozEnEspanol.lang;
+    } else {
+      mensaje.lang = "es-ES";
+    }
+    window.speechSynthesis.speak(mensaje);
+  }, []);
+
+  useEffect(() => {
+    const cantidadPrevia = cantidadFigurasPreviaRef.current;
+    cantidadFigurasPreviaRef.current = estado.figurasCantadas.length;
+    if (!vozActiva || estado.figurasCantadas.length <= cantidadPrevia) return;
+    const figura = obtenerFigura(estado.figurasCantadas[estado.figurasCantadas.length - 1]);
+    if (!figura) return;
+    hablar(figura.nombre);
+  }, [estado.figurasCantadas, vozActiva, hablar]);
+
+  const alternarVoz = useCallback(() => {
+    setVozActiva((actual) => {
+      const nuevoValor = !actual;
+      window.sessionStorage.setItem(VOZ_ACTIVA_KEY, String(nuevoValor));
+      if (nuevoValor) {
+        hablar("Cantador de voz activado");
+        if (window.speechSynthesis.getVoices().length === 0) {
+          dispatch({
+            type: "error",
+            mensaje:
+              "Este navegador no tiene voces de texto a voz instaladas. Probá con Chrome"
+          });
+        }
+      } else {
+        window.speechSynthesis.cancel();
+      }
+      return nuevoValor;
+    });
+  }, [hablar]);
 
   useEffect(() => {
     let cancelado = false;
@@ -227,6 +291,18 @@ export default function Home() {
       guardarPlayerId(datos.playerId);
       playerIdRef.current = datos.playerId;
       dispatch({ type: "set_player_id", playerId: datos.playerId });
+
+      // El servidor guarda todo en memoria (sin base de datos): si se reinicia, "olvida" el
+      // nombre de este jugador aunque el navegador siga creyendo que ya completó el onboarding
+      // (bandera vieja en sessionStorage). Sin esta corrección, el jugador queda sin nombre
+      // registrado para siempre en esa pestaña — invisible en el roster de la sala y sin poder
+      // ver reflejado su propio "Estoy listo" (obtenerRosterSala solo incluye jugadores con
+      // nombre). La verdad la tiene el servidor, no la bandera local.
+      const tieneNombreEnServidor = typeof datos.nombre === "string" && datos.nombre.length > 0;
+      if (!tieneNombreEnServidor) {
+        window.sessionStorage.removeItem(ONBOARDING_COMPLETO_KEY);
+      }
+      setOnboardingCompleto(tieneNombreEnServidor);
 
       const stream = new EventSource(`/api/game/stream?playerId=${datos.playerId}`);
       stream.addEventListener("estado_inicial", (evento) => {
@@ -504,6 +580,7 @@ export default function Home() {
           que rompería el position:fixed de estos overlays de pantalla completa. */}
       <UltimasFichas figurasCantadas={estado.figurasCantadas} />
       <NotificacionError mensaje={estado.error} onDesaparecer={limpiarError} />
+      <BotonVoz activa={vozActiva} disponible={vozDisponible} onAlternar={alternarVoz} />
 
       {panelSalaAbierto && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 p-4 lg:hidden">

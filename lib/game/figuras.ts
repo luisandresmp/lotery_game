@@ -1,5 +1,9 @@
 import type { Figura } from "./types";
 
+export function obtenerFigura(figuraId: string): Figura | undefined {
+  return figuras.find((figura) => figura.id === figuraId);
+}
+
 export const figuras: Figura[] = [
   // Animales
   { id: "chivo", nombre: "El Chivo", categoria: "animal", icono: "🐐" },

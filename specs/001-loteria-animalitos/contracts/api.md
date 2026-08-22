@@ -22,11 +22,18 @@ Un jugador entra a la sala pública. Si el `playerId` no existe en la partida ac
 ```json
 {
   "playerId": "uuid",
+  "nombre": null,
   "creditos": 2,
   "cartonesDisponibles": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
   "partidaEstado": "espera"
 }
 ```
+**[Nuevo]** `nombre` refleja lo que el servidor sabe de este `playerId` en este momento:
+`null` si todavía no pasó por `POST /api/game/name`, o si el estado del servidor se reinició
+(memoria sin base de datos, FR-020) y "olvidó" haberlo registrado antes — el cliente MUST usar
+este campo, no solo su propia bandera local de `sessionStorage`, para decidir si debe volver a
+mostrar el onboarding (evita quedar con un jugador sin nombre para siempre en esa pestaña,
+invisible en `sala_estado` porque el roster solo incluye jugadores con nombre).
 
 ## `POST /api/game/select-cards`
 

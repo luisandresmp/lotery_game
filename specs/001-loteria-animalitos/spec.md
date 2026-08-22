@@ -223,9 +223,17 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
 - **FR-022**: Tras la explicación de reglas y antes de llegar a la pantalla de selección de
   cartones, el sistema MUST notificar explícitamente al jugador que recibió 2 créditos de
   bienvenida.
-- **FR-023**: Esta bienvenida completa (nombre, reglas, simulación, aviso de créditos) MUST
-  mostrarse una sola vez por sesión de navegador — si el jugador ya la completó, las siguientes
-  veces que abra o recargue la app MUST ir directo a la pantalla de juego.
+- **FR-023**: **[Modificado]** Esta bienvenida completa (nombre, reglas, simulación, aviso de
+  créditos) MUST mostrarse una sola vez por sesión de navegador — si el jugador ya la completó,
+  las siguientes veces que abra o recargue la app MUST ir directo a la pantalla de juego. Esa
+  regla depende de que el servidor todavía recuerde el nombre de ese jugador (FR-020): si el
+  registro "soft" se perdió (por ejemplo, el servidor se reinició) mientras la bandera local del
+  navegador seguía diciendo "onboarding completo", el sistema MUST detectar la inconsistencia
+  (comparando contra el `nombre` que devuelve el servidor en `POST /api/game/join`, no solo la
+  bandera local) y volver a mostrar el onboarding — de lo contrario el jugador queda sin nombre
+  registrado de forma permanente en esa pestaña, invisible en el roster de la sala (FR-020) y sin
+  poder ver reflejado su propio estado de "listo" (FR-017). Reemplaza la versión anterior, que
+  confiaba solo en la bandera local de `sessionStorage` sin verificar contra el servidor.
 - **FR-024**: **[Modificado]** Los 10 cartones MUST ser exclusivos dentro de una misma sala: el
   sistema MUST impedir que dos jugadores previsualicen o tengan en juego el mismo cartón al mismo
   tiempo. No hay turnos ni orden de prioridad — es "primero en tomarlo, se lo lleva" en tiempo

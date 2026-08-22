@@ -1,8 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+import { reproducirDerrota, reproducirVictoria } from "@/lib/audio/jingles";
 import { fraseAbueloAleatoria } from "@/lib/game/frasesAbuelo";
 import type { Ganador } from "@/lib/game/types";
 
@@ -23,6 +24,15 @@ export default function AnuncioGanador({
 }) {
   const [frase] = useState(fraseAbueloAleatoria);
   const gano = ganadores.some((ganador) => ganador.jugadorId === playerId);
+
+  useEffect(() => {
+    if (gano) {
+      reproducirVictoria();
+    } else {
+      reproducirDerrota();
+    }
+  }, [gano]);
+
   const cantidadGanadores = new Set(ganadores.map((g) => g.jugadorId)).size;
   const mensaje = gano ? "¡Ganaste!" : "No te tocó ganar esta vez.";
   const mensajePremio =
