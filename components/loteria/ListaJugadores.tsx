@@ -19,8 +19,21 @@ export default function ListaJugadores({ jugadores }: { jugadores: JugadorSala[]
               className="flex items-center justify-between gap-2 rounded-md border border-wood-dark/30 bg-parchment px-2 py-1 text-sm"
             >
               <span className="truncate font-semibold text-ink">{jugador.nombre}</span>
-              <span className="whitespace-nowrap rounded-full bg-wood px-2 py-0.5 text-xs font-bold text-parchment">
-                {jugador.cantidadCartones} 🎴
+              <span className="flex items-center gap-1">
+                <span className="whitespace-nowrap rounded-full bg-wood px-2 py-0.5 text-xs font-bold text-parchment">
+                  {jugador.cantidadCartones} 🎴
+                </span>
+                {jugador.cantidadCartones > 0 && (
+                  <span
+                    className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${
+                      jugador.listo
+                        ? "bg-casa-green text-parchment"
+                        : "bg-wood-dark/20 text-wood-dark"
+                    }`}
+                  >
+                    {jugador.listo ? "✓ Listo" : "Esperando…"}
+                  </span>
+                )}
               </span>
             </li>
           ))}
