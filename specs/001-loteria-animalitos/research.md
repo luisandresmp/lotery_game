@@ -158,3 +158,30 @@ jugador simplemente reintenta la acción y ve el mismo tipo de error si vuelve a
 - **Sin auto-descarte, con botón "Cerrar" manual**: más accesible en el sentido estricto, pero
   vuelve a requerir una acción del jugador para algo que hoy se resuelve solo — se descarta
   porque el pedido explícito fue justamente evitar que quedara "fijo" en pantalla.
+
+## Decisión 8: Catálogo más grande + mezclado sembrado por cartón (menos cartones "ganadores fijos")
+
+**Decision**: Se amplió `lib/game/figuras.ts` de 20 a 56 figuras (agregando frutas, vegetales,
+partes del cuerpo, utensilios de cocina, prendas de vestir, electrónicos y más animales/cosas de
+la casa), y `lib/game/cartones.ts` cambió de generar los 10 cartones por **rotación simple** de
+esa lista a un **mezclado (Fisher-Yates) con PRNG sembrado por el índice del cartón**
+(`mulberry32`, semilla = `id` del cartón). Sigue siendo 100% determinista — los mismos 10
+cartones de siempre, sin aleatoriedad real ni entre partidas ni entre reinicios del servidor.
+
+**Rationale**: El producto reportó jugando en real que "siempre ganan los mismos cartones".
+Causa raíz: con la rotación simple (`offset = índice * 3`), dos cartones vecinos compartían
+hasta 13 de sus 16 figuras — estaban altamente correlacionados, así que tendían a completar
+patrones casi al mismo tiempo y de forma predecible entre partidas. Medido antes/después con un
+script puntual: solapamiento promedio entre pares de cartones bajó de ~13/16 (81%) a **4.6/16
+(~29%)** tras el cambio. Más figuras en el catálogo + mezclado independiente por cartón hace que
+cada cartón tenga una "huella" de figuras mucho más propia, sin tocar la lógica de sorteo ni de
+detección de victoria.
+
+**Alternatives considered**:
+- **Solo agregar más figuras, sin tocar la rotación**: habría ayudado un poco (el offset fijo de
+  3 sobre una lista más larga reduce el overlap proporcionalmente), pero mucho menos que un
+  mezclado independiente — cartones consecutivos seguirían compartiendo un bloque grande y
+  contiguo de figuras.
+- **Cartones verdaderamente aleatorios en cada arranque del servidor**: contradice FR-001 ("10
+  cartones predefinidos, siempre iguales entre partidas") — se descarta, la exclusividad de
+  cartones (FR-024) y la previsualización dependen de que el catálogo de 10 sea estable.

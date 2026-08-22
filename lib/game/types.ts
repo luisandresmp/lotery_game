@@ -1,4 +1,17 @@
-export type Categoria = "animal" | "objeto" | "herramienta" | "planta" | "deporte" | "otro";
+export type Categoria =
+  | "animal"
+  | "objeto"
+  | "herramienta"
+  | "planta"
+  | "deporte"
+  | "otro"
+  | "fruta"
+  | "vegetal"
+  | "cuerpo"
+  | "cocina"
+  | "ropa"
+  | "electronico"
+  | "hogar";
 
 export interface Figura {
   id: string;

@@ -471,6 +471,33 @@ descuenta nada extra; el saldo ganado sobrevive a reiniciar la partida.
 
 ---
 
+## Phase 13: Catálogo de figuras más grande y cartones menos correlacionados
+
+**Purpose**: El producto reportó, jugando en real, que sentía que siempre ganaban los mismos
+cartones. Causa raíz encontrada: solo 20 figuras + generación de cartones por rotación simple
+dejaba cartones vecinos con hasta 13/16 figuras repetidas entre sí. Se pidió además más variedad
+temática (frutas, vegetales, partes del cuerpo, utensilios de cocina, prendas de vestir,
+electrónicos, cosas de la casa, más animales).
+
+- [X] T083 [P] En `lib/game/types.ts`: `Categoria` gana 7 valores nuevos (`fruta`, `vegetal`,
+  `cuerpo`, `cocina`, `ropa`, `electronico`, `hogar`)
+- [X] T084 [P] En `lib/game/figuras.ts`: catálogo ampliado de 20 a 56 figuras, agrupado por
+  categoría con comentarios; se conservan los 20 ids originales sin cambios (nada que dependía
+  de ellos se rompe)
+- [X] T085 En `lib/game/cartones.ts`: la generación de los 10 cartones pasa de rotación simple
+  (`offset = índice * 3`) a un mezclado Fisher-Yates con PRNG sembrado por cartón (`mulberry32`,
+  semilla = `id`) — sigue siendo 100% determinista, pero reduce el solapamiento promedio entre
+  pares de cartones de ~13/16 (81%) a ~4.6/16 (29%), medido con un script puntual (research.md,
+  Decisión 8)
+- [X] T086 Verificar `tsc`, `next lint`, `vitest run` y `next build` limpios; confirmar con un
+  script ad-hoc que ningún cartón tiene figuras repetidas internamente (invariante de
+  data-model.md) y que el catálogo total sigue siendo ≥16 figuras
+
+**Checkpoint**: 56 figuras variadas en juego; los 10 cartones comparten mucho menos entre sí, por
+lo que ya no debería sentirse que siempre ganan los mismos.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

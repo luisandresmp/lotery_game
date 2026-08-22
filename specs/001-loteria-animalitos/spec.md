@@ -125,8 +125,12 @@ cartones, y que cuando una gana, la otra recibe la notificación de fin de parti
 
 - **FR-001**: El sistema MUST ofrecer un catálogo fijo de 10 cartones predefinidos (siempre
   iguales entre partidas), cada uno organizado en una cuadrícula de 4x4 (16 posiciones) con una
-  combinación de figuras del set disponible (animales, objetos, herramientas, plantas, deportes
-  y otras figuras típicas de Venezuela).
+  combinación de figuras de un catálogo amplio y variado (animales, frutas, vegetales, partes
+  del cuerpo, utensilios de cocina, prendas de vestir, elementos electrónicos, cosas de la casa,
+  herramientas, plantas, deportes y otras figuras típicas de Venezuela). **[Modificado]** El
+  catálogo MUST tener suficiente variedad para que los 10 cartones no se superpongan demasiado
+  entre sí (ver research.md, Decisión 8) — evita que, en la práctica, siempre tiendan a ganar los
+  mismos cartones por compartir casi todas sus figuras.
 - **FR-002**: El sistema MUST permitir a cada jugador previsualizar y cambiar libremente cuáles
   de los 10 cartones quiere usar mientras la partida está en espera, sin costo ni compromiso
   hasta que el sorteo realmente comience (ver FR-004 y FR-017) — el jugador puede agregar y

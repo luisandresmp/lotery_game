@@ -5,14 +5,17 @@ memoria del servidor (ver research.md, Decisión 2) y se proyecta al cliente ví
 
 ## Figura
 
-Representa un ícono cantable (animal, objeto, herramienta, planta, deporte u otro típico
-venezolano). Catálogo fijo definido en `lib/game/figuras.ts`.
+Representa un ícono cantable. Catálogo fijo definido en `lib/game/figuras.ts`.
+**[Modificado]** Ampliado de 20 a 56 figuras para dar más variedad y reducir la superposición
+entre cartones (ver research.md, Decisión 8): animales, objetos, herramientas, plantas,
+deportes, frutas, vegetales, partes del cuerpo, utensilios de cocina, prendas de vestir,
+elementos electrónicos, cosas de la casa, y otros íconos típicos venezolanos.
 
 | Campo | Tipo | Notas |
 |-------|------|-------|
 | `id` | `string` | Identificador estable, ej. `"chivo"`, `"machete"`. |
 | `nombre` | `string` | Nombre visible y usado como `aria-label` (Principio II). |
-| `categoria` | `"animal" \| "objeto" \| "herramienta" \| "planta" \| "deporte" \| "otro"` | Solo informativo/agrupación visual. |
+| `categoria` | `"animal" \| "objeto" \| "herramienta" \| "planta" \| "deporte" \| "otro" \| "fruta" \| "vegetal" \| "cuerpo" \| "cocina" \| "ropa" \| "electronico" \| "hogar"` | Solo informativo/agrupación visual — no afecta la lógica de juego. |
 | `icono` | `string` (emoji) | Un solo emoji como representación visual; evita mantener a mano paths SVG propensos a errores de tipeo (Principio I). El nombre accesible sigue siendo `nombre`, no el emoji. |
 
 **Validación**: el catálogo total MUST tener al menos tantas figuras distintas como la mayor
@@ -26,11 +29,12 @@ Una de las 10 plantillas fijas de cuadrícula 4x4. Catálogo fijo definido en `l
 | Campo | Tipo | Notas |
 |-------|------|-------|
 | `id` | `number` (1–10) | Identifica la plantilla, no una instancia por jugador. |
-| `celdas` | `FiguraId[16]` | Disposición fija en orden fila-mayor (índices 0–15 → fila 0–3, columna 0–3). |
+| `celdas` | `FiguraId[16]` | Disposición fija (índices 0–15 → fila 0–3, columna 0–3). **[Modificado]** Se genera con un mezclado Fisher-Yates sembrado por `id` del cartón (`mulberry32`), no por rotación simple — ver research.md, Decisión 8. Sigue siendo determinista: mismos 10 cartones siempre. |
 
 **Validación**: dentro de un mismo cartón, las 16 figuras MUST ser todas distintas (sin
 repetición interna) para que el patrón de victoria (fila/columna/diagonal) sea siempre
-alcanzable de forma no trivial.
+alcanzable de forma no trivial. El mezclado sembrado lo garantiza igual que la rotación anterior
+(toma los primeros 16 elementos de una permutación del catálogo completo, sin repetidos).
 
 **Nota de exclusividad [Modificado, FR-024]**: a diferencia de una versión anterior de este
 documento, un mismo `Cartón` (ej. id=3) **NO** puede estar en uso por más de un jugador a la vez
