@@ -412,6 +412,19 @@ export default function Home() {
     }
   }, []);
 
+  const saltarRonda = useCallback(async (salta: boolean) => {
+    const playerId = playerIdRef.current;
+    if (!playerId) return;
+    const respuesta = await fetch("/api/game/skip-round", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ playerId, salta }),
+    });
+    if (!respuesta.ok) {
+      dispatch({ type: "error", mensaje: "No se pudo actualizar tu estado." });
+    }
+  }, []);
+
   const marcar = useCallback(async (cartonId: number, celda: number) => {
     const playerId = playerIdRef.current;
     if (!playerId) return;
@@ -487,9 +500,12 @@ export default function Home() {
 
   const miEntradaEnSala = estado.salaJugadores.find((j) => j.id === estado.playerId);
   const yoListo = miEntradaEnSala?.listo ?? false;
-  const participantes = estado.salaJugadores.filter((j) => j.cantidadCartones > 0);
-  const cantidadListos = participantes.filter((j) => j.listo).length;
-  const faltanPorConfirmar = participantes.filter((j) => !j.listo).map((j) => j.nombre);
+  const yoSalta = miEntradaEnSala?.saltaRonda ?? false;
+  // El sorteo espera a todos los jugadores de la sala que no se saltaron esta ronda; solo
+  // arranca cuando todos ellos eligieron cartones y se marcaron listos (ver lib/game/state.ts).
+  const jugadoresRonda = estado.salaJugadores.filter((j) => !j.saltaRonda);
+  const cantidadListos = jugadoresRonda.filter((j) => j.listo).length;
+  const faltanPorConfirmar = jugadoresRonda.filter((j) => !j.listo).map((j) => j.nombre);
 
   return (
     <main
@@ -536,8 +552,8 @@ export default function Home() {
               cartonesOcupados={estado.cartonesOcupados}
               onSeleccionar={seleccionarCarton}
             />
-            {estado.cartonesPrevisualizados.length > 0 && (
-              <div className="flex flex-col items-center gap-2">
+            <div className="flex flex-col items-center gap-2">
+              {estado.cartonesPrevisualizados.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => marcarListo(!yoListo)}
@@ -548,15 +564,33 @@ export default function Home() {
                 >
                   {yoListo ? "✓ Estoy listo" : "Estoy listo"}
                 </button>
-                {participantes.length > 0 && (
-                  <p aria-live="polite" className="text-sm font-semibold text-wood-dark">
-                    {cantidadListos} de {participantes.length} listos
-                    {faltanPorConfirmar.length > 0 &&
-                      ` — falta: ${faltanPorConfirmar.join(", ")}`}
-                  </p>
-                )}
-              </div>
-            )}
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => saltarRonda(!yoSalta)}
+                  aria-pressed={yoSalta}
+                  className={`rounded-lg border-2 border-wood-dark px-5 py-2 font-bold uppercase shadow-md hover:brightness-110 ${
+                    yoSalta
+                      ? "bg-casa-green text-parchment"
+                      : "bg-wood-dark/20 text-wood-dark"
+                  }`}
+                >
+                  {yoSalta ? "✓ Me salto esta ronda" : "Me salto esta ronda"}
+                </button>
+              )}
+              {yoSalta && (
+                <p className="text-sm text-wood-dark">
+                  Te saltás esta ronda. Elegí un cartón para volver a entrar.
+                </p>
+              )}
+              {jugadoresRonda.length > 0 && (
+                <p aria-live="polite" className="text-sm font-semibold text-wood-dark">
+                  {cantidadListos} de {jugadoresRonda.length} listos
+                  {faltanPorConfirmar.length > 0 &&
+                    ` — falta: ${faltanPorConfirmar.join(", ")}`}
+                </p>
+              )}
+            </div>
           </>
         )}
 

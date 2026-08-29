@@ -68,6 +68,7 @@ export function unirseJugador(playerIdExistente: string | null): Jugador {
     cartones: [],
     cartonesPrevisualizados: [],
     listo: false,
+    saltaRonda: false,
     conectado: false,
   };
   partida.jugadores.push(jugador);
@@ -78,6 +79,11 @@ export function marcarConectado(playerId: string, conectado: boolean): void {
   const jugador = obtenerJugador(playerId);
   if (jugador) {
     jugador.conectado = conectado;
+  }
+  // Si un jugador se desconecta mientras la sala espera, deja de contar para el arranque
+  // automático: hay que reevaluar por si el resto ya estaba listo y solo faltaba él.
+  if (!conectado) {
+    intentarComenzarSorteo();
   }
 }
 
@@ -91,6 +97,7 @@ export function obtenerRosterSala(): JugadorSala[] {
       nombre: jugador.nombre,
       cantidadCartones: jugador.cartonesPrevisualizados.length + jugador.cartones.length,
       listo: jugador.listo,
+      saltaRonda: jugador.saltaRonda,
     }));
 }
 
@@ -194,6 +201,9 @@ export function seleccionarCarton(
 
   jugador.cartonesPrevisualizados.push(cartonId);
   jugador.listo = false;
+  // Elegir un cartón es una forma explícita de decir "sí juego esta ronda": si el jugador se
+  // había marcado como que se la saltaba, esa decisión ya no aplica.
+  jugador.saltaRonda = false;
   emitirEstadoSala();
   return { ok: true, jugador };
 }
@@ -202,17 +212,55 @@ function jugadoresParticipantes(): Jugador[] {
   return partida.jugadores.filter((j) => j.cartonesPrevisualizados.length > 0);
 }
 
+/**
+ * Los jugadores cuya decisión bloquea el arranque automático: todos los que están conectados y
+ * ya tienen nombre en la sala (jugadores "reales", no alguien todavía en el onboarding) y que
+ * NO se marcaron como que se saltan esta ronda. El sorteo espera a que TODOS ellos tengan al
+ * menos un cartón previsualizado y estén listos.
+ *
+ * Antes el arranque solo miraba a `jugadoresParticipantes()` (los que ya habían previsualizado
+ * un cartón), así que un jugador conectado que todavía no había elegido cartones era invisible
+ * para la compuerta y la partida arrancaba sin esperarlo.
+ */
+function jugadoresDeLaRonda(): Jugador[] {
+  return partida.jugadores.filter(
+    (j) => j.conectado && Boolean(j.nombre) && !j.saltaRonda
+  );
+}
+
+/**
+ * El sorteo arranca solo (sin un último clic extra de nadie) en cuanto:
+ *  - hay al menos un cartón previsualizado en la ronda (no se arranca una partida vacía), y
+ *  - todos los jugadores de la ronda (ver jugadoresDeLaRonda) tienen cartones previsualizados
+ *    y están listos.
+ * Un jugador sin cartones que sigue conectado y no se saltó la ronda mantiene la partida en
+ * espera hasta que elija cartones y se marque listo, o pulse "me salto esta ronda".
+ */
+function intentarComenzarSorteo(): void {
+  if (partida.estado !== "espera" || estadoGlobal.cuentaRegresivaActiva) {
+    return;
+  }
+  const ronda = jugadoresDeLaRonda();
+  const hayCartones = ronda.some((j) => j.cartonesPrevisualizados.length > 0);
+  if (
+    hayCartones &&
+    ronda.every((j) => j.cartonesPrevisualizados.length > 0 && j.listo)
+  ) {
+    comenzarSorteoAhora();
+  }
+}
+
 type ResultadoListo =
   | { ok: true; listo: boolean; listos: number; totalParticipantes: number }
   | { ok: false; error: "sin_cartones_seleccionados" | "partida_no_en_espera" };
 
 /**
  * Ya no arranca el sorteo cualquier jugador con solo darle a un botón — ahora es "todos
- * listos": cada jugador que previsualizó al menos un cartón marca que está listo, y el sorteo
- * arranca solo (automáticamente, sin un último clic extra de nadie) en cuanto TODOS los
- * participantes de esa ronda están listos. Un jugador que cambia su previsualización (agrega o
- * quita un cartón) queda "no listo" de nuevo — ver seleccionarCarton — para no arrancar con una
- * elección vieja que ya no refleja lo que tiene elegido.
+ * listos": cada jugador de la ronda marca que está listo, y el sorteo arranca solo
+ * (automáticamente, sin un último clic extra de nadie) en cuanto TODOS los jugadores de la
+ * ronda están listos (ver intentarComenzarSorteo). Un jugador que cambia su previsualización
+ * (agrega o quita un cartón) queda "no listo" de nuevo — ver seleccionarCarton — para no
+ * arrancar con una elección vieja que ya no refleja lo que tiene elegido.
  */
 export function marcarListo(playerId: string, listo: boolean): ResultadoListo {
   if (partida.estado !== "espera" || estadoGlobal.cuentaRegresivaActiva) {
@@ -226,14 +274,44 @@ export function marcarListo(playerId: string, listo: boolean): ResultadoListo {
   jugador.listo = listo;
   emitirEstadoSala();
 
-  const participantes = jugadoresParticipantes();
-  const listos = participantes.filter((j) => j.listo).length;
+  intentarComenzarSorteo();
 
-  if (listo && participantes.length > 0 && participantes.every((j) => j.listo)) {
-    comenzarSorteoAhora();
+  const ronda = jugadoresDeLaRonda();
+  const listos = ronda.filter((j) => j.listo).length;
+
+  return { ok: true, listo: jugador.listo, listos, totalParticipantes: ronda.length };
+}
+
+type ResultadoSaltarRonda =
+  | { ok: true; saltaRonda: boolean }
+  | { ok: false; error: "partida_no_en_espera" | "jugador_invalido" };
+
+/**
+ * "Me salto esta ronda": un jugador conectado que no quiere jugar esta partida se marca
+ * explícitamente como fuera, para no bloquear el arranque automático del resto (FR: el sorteo
+ * espera a todos los jugadores de la sala). Se libera cualquier cartón que tuviera
+ * previsualizado — es un recurso exclusivo de la sala — y se resetea su "listo". El flag se
+ * limpia solo al empezar cada partida nueva (o si el jugador vuelve a elegir un cartón).
+ */
+export function saltarRonda(playerId: string, salta: boolean): ResultadoSaltarRonda {
+  if (partida.estado !== "espera" || estadoGlobal.cuentaRegresivaActiva) {
+    return { ok: false, error: "partida_no_en_espera" };
+  }
+  const jugador = obtenerJugador(playerId);
+  if (!jugador) {
+    return { ok: false, error: "jugador_invalido" };
   }
 
-  return { ok: true, listo: jugador.listo, listos, totalParticipantes: participantes.length };
+  jugador.saltaRonda = salta;
+  if (salta) {
+    jugador.cartonesPrevisualizados = [];
+    jugador.listo = false;
+  }
+  emitirEstadoSala();
+
+  intentarComenzarSorteo();
+
+  return { ok: true, saltaRonda: jugador.saltaRonda };
 }
 
 function comenzarSorteoAhora(): void {
@@ -250,6 +328,7 @@ function comenzarSorteoAhora(): void {
     }
     jugador.cartonesPrevisualizados = [];
     jugador.listo = false;
+    jugador.saltaRonda = false;
     emitirAJugador(jugador.id, "cartones_confirmados", {
       creditos: jugador.creditos,
       cartonesSeleccionados: jugador.cartones.map((c) => c.cartonId),
@@ -342,6 +421,7 @@ export function reiniciarPartida(): ResultadoReinicio {
     jugador.cartones = [];
     jugador.cartonesPrevisualizados = [];
     jugador.listo = false;
+    jugador.saltaRonda = false;
     emitirAJugador(jugador.id, "creditos_actualizados", { creditos: jugador.creditos });
   }
   emitirATodos("partida_estado", { estado: "espera" });

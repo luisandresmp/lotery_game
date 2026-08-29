@@ -84,7 +84,8 @@ app/
         ├── mark/route.ts         # POST: marca manualmente una figura en un cartón
         ├── mode/route.ts         # POST: alterna modo manual/automático de un jugador
         ├── restart/route.ts      # POST: inicia una nueva partida en la sala (FR-016)
-        ├── start/route.ts        # POST: dispara la cuenta regresiva y el sorteo (FR-017)
+        ├── ready/route.ts        # POST: marca al jugador "listo"; el sorteo arranca solo con todos listos (FR-017)
+        ├── skip-round/route.ts   # POST: el jugador se salta esta ronda y no bloquea el arranque
         └── name/route.ts         # POST: registro "soft" del nombre del jugador (FR-020)
 
 components/

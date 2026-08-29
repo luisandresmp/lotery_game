@@ -79,10 +79,15 @@ refrescar el contador si hacía falta. `cartonesSeleccionados` aquí es la lista
 
 **[Modificado]** Reemplaza a la antigua `POST /api/game/start`. Marca (o desmarca) al jugador
 actual como "listo" para arrancar el sorteo (FR-017). Ya **no** existe una acción única que
-cualquiera pueda usar para arrancar el sorteo para todos — cada jugador con al menos un cartón
-previsualizado ("participante") confirma individualmente, y el sorteo arranca automáticamente
-recién cuando **todos** los participantes están `listo` (nadie tiene que hacer un último clic
-extra: el servidor detecta la condición y arranca solo).
+cualquiera pueda usar para arrancar el sorteo para todos — cada jugador confirma individualmente,
+y el sorteo arranca automáticamente recién cuando **todos los jugadores de la ronda** (los que
+están conectados, tienen nombre y no se marcaron `saltaRonda`) tienen al menos un cartón
+previsualizado **y** están `listo` (nadie tiene que hacer un último clic extra: el servidor
+detecta la condición y arranca solo).
+
+Un jugador conectado que todavía no eligió cartones **bloquea** el arranque: el resto no puede
+empezar sin él hasta que elija y se marque listo, o pulse "Me salto esta ronda"
+(`POST /api/game/skip-round`). La compuerta también se reevalúa cuando un jugador se desconecta.
 
 Si el jugador cambia su previsualización (`POST /api/game/select-cards`) después de haberse
 marcado listo, el servidor lo desmarca automáticamente — debe volver a llamar esta ruta.
@@ -99,11 +104,12 @@ el sorteo.
 ```json
 { "listo": true, "listos": 1, "totalParticipantes": 2 }
 ```
-`listos`/`totalParticipantes` reflejan el conteo justo después de aplicar este cambio — el
-cliente los usa para mostrar "X de Y listos". Si esta llamada fue la que completó la condición
-(todos listos), el servidor ya disparó `comenzarSorteoAhora()` internamente: convierte la
-previsualización de cada jugador de la sala en cartones en juego reales, descuenta 1 crédito por
-cada uno (FR-004), vacía las previsualizaciones, resetea `listo` a `false` para todos, y dispara
+`listos`/`totalParticipantes` reflejan el conteo de **jugadores de la ronda** justo después de
+aplicar este cambio — el cliente los usa para mostrar "X de Y listos". Si esta llamada fue la que
+completó la condición (todos listos), el servidor ya disparó `comenzarSorteoAhora()`
+internamente: convierte la previsualización de cada jugador de la sala en cartones en juego
+reales, descuenta 1 crédito por cada uno (FR-004), vacía las previsualizaciones, resetea `listo`
+y `saltaRonda` a `false` para todos, y dispara
 la cuenta regresiva (`cuenta_regresiva`, ver evento SSE abajo) — por eso en ese caso puntual la
 respuesta trae `"listo": false` (ya se reseteó como parte del arranque). Cada jugador recibe la
 confirmación de sus cartones de forma privada por el evento SSE `cartones_confirmados` (ver
@@ -118,6 +124,43 @@ abajo) antes de que arranque la cuenta regresiva. Tras 3 segundos el servidor tr
 **Response 409** (la partida no está en `espera`, o ya hay una cuenta regresiva en curso):
 ```json
 { "error": "partida_no_en_espera" }
+```
+
+## `POST /api/game/skip-round`
+
+**[Nuevo]** Marca (o desmarca) al jugador actual como que se **salta esta ronda**: queda fuera de
+la partida en preparación y deja de bloquear el arranque automático del resto. Pensado para el
+jugador conectado que no quiere jugar esta partida (mirón / AFK) y que, si no, mantendría a la
+sala en `"espera"` indefinidamente porque nunca elige cartones.
+
+Al marcarse `saltaRonda = true` el servidor libera cualquier cartón que el jugador tuviera
+previsualizado (vuelve a estar disponible para la sala) y pone su `listo` en `false`. El flag se
+limpia solo cuando el jugador vuelve a elegir un cartón (`POST /api/game/select-cards`), al
+arrancar la partida, o al reiniciar (`POST /api/game/restart`).
+
+Tras aplicar el cambio, el servidor reevalúa la condición de "todos listos" — si este jugador
+era el único que faltaba, el sorteo arranca automáticamente.
+
+**Request body**:
+```json
+{ "playerId": "uuid", "salta": true }
+```
+`salta` es opcional; por defecto `true` (cualquier valor distinto de `false` cuenta como `true`).
+Pasar `salta: false` reincorpora al jugador a la ronda.
+
+**Response 200**:
+```json
+{ "saltaRonda": true }
+```
+
+**Response 409** (la partida no está en `espera`, o ya hay una cuenta regresiva en curso):
+```json
+{ "error": "partida_no_en_espera" }
+```
+
+**Response 409** (`playerId` desconocido):
+```json
+{ "error": "jugador_invalido" }
 ```
 
 ## `POST /api/game/mark`
@@ -234,7 +277,7 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
     "ganadores": [],
     "premioTotal": 0,
     "premioPorGanador": 0,
-    "salaJugadores": [{ "id": "uuid", "nombre": "María", "cantidadCartones": 1, "listo": false }],
+    "salaJugadores": [{ "id": "uuid", "nombre": "María", "cantidadCartones": 1, "listo": false, "saltaRonda": false }],
     "cartonesOcupados": [{ "cartonId": 3, "jugadorId": "uuid", "nombre": "María" }]
   }
   ```
@@ -244,7 +287,9 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
   solo tiene sentido mientras `partidaEstado` es `"espera"`. `salaJugadores` es el roster de
   jugadores con nombre ya registrado (FR-020) — solo incluye a quienes ya pasaron por
   `POST /api/game/name`; su campo `listo` **[Nuevo, FR-017]** refleja si ese jugador ya confirmó
-  estar listo para arrancar el sorteo (siempre `false` fuera de `"espera"`). `cartonesOcupados`
+  estar listo para arrancar el sorteo (siempre `false` fuera de `"espera"`) y `saltaRonda`
+  **[Nuevo]** si se marcó como que se salta esta ronda (`POST /api/game/skip-round`).
+  `cartonesOcupados`
   lista, para **todos** los jugadores de la sala (no solo el propio), qué cartones ya están
   tomados (previsualizados o en juego) y por quién — es lo que permite pintar como no disponibles
   los cartones que ya eligió otro jugador (FR-024).
@@ -258,21 +303,22 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
   { "cartonId": 3, "celda": 5, "marcada": true }
   ```
 - `cartones_confirmados` — se emite de forma privada a cada jugador justo cuando el último
-  participante se marca listo (`POST /api/game/ready`, FR-017) y `comenzarSorteoAhora()` convierte
-  su previsualización en cartones en juego reales, descontando los créditos correspondientes.
+  jugador de la ronda se marca listo (`POST /api/game/ready`, FR-017) y `comenzarSorteoAhora()`
+  convierte su previsualización en cartones en juego reales, descontando los créditos
+  correspondientes.
   ```json
   { "creditos": 0, "cartonesSeleccionados": [3, 7] }
   ```
 - `sala_estado` — se difunde a **todos** los jugadores de la sala cada vez que cambia el roster
   (alguien registra su nombre), la disponibilidad de cartones (alguien previsualiza/deselecciona,
   se comprometen al comenzar el sorteo, o se limpian al reiniciar la partida), o el estado
-  `listo` de cualquier jugador (`POST /api/game/ready`, FR-017). Trae el snapshot completo, no un
-  delta (FR-020, FR-024).
+  `listo` o `saltaRonda` de cualquier jugador (`POST /api/game/ready`, `POST /api/game/skip-round`,
+  FR-017). Trae el snapshot completo, no un delta (FR-020, FR-024).
   ```json
   {
     "jugadores": [
-      { "id": "uuid", "nombre": "María", "cantidadCartones": 1, "listo": true },
-      { "id": "uuid2", "nombre": "Luis", "cantidadCartones": 1, "listo": false }
+      { "id": "uuid", "nombre": "María", "cantidadCartones": 1, "listo": true, "saltaRonda": false },
+      { "id": "uuid2", "nombre": "Luis", "cantidadCartones": 1, "listo": false, "saltaRonda": false }
     ],
     "cartonesOcupados": [{ "cartonId": 3, "jugadorId": "uuid", "nombre": "María" }]
   }
