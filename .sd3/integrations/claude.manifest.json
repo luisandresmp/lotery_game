@@ -1,0 +1,20 @@
+{
+  "integration": "claude",
+  "version": "0.4.19",
+  "installed_at": "2026-08-19T18:19:54.534918+00:00",
+  "files": {
+    ".claude/skills/sd3-analyst-brief/SKILL.md": "fad96c9060d5a1a836267db24bfc34af9f66547919728c508950ad73a691c64a",
+    ".claude/skills/sd3-analyst-checklist/SKILL.md": "c6d695ddb11e84694431f2ec75bb3863940daae26eb6b8bcdfd221774ede87a3",
+    ".claude/skills/sd3-analyst-clarify/SKILL.md": "b9c74660df4ebd3e20f5281d5985005902b090af3c3cf0de4b359bad4861b917",
+    ".claude/skills/sd3-analyst-specify/SKILL.md": "96b5f34cc51ad5893ed8ca5c5e58ea5b0f8ed0b4cca4c40cf473709d94e706d6",
+    ".claude/skills/sd3-architect-cdc/SKILL.md": "15119c1400517e0976cb3fbd26ca8187c37c239eed1c86c002f080492ea47b86",
+    ".claude/skills/sd3-architect-constitution/SKILL.md": "92ee687ce573bbf0d810d71a12f9b212562e0027083bb5d76d61d4ca68ba8bc4",
+    ".claude/skills/sd3-architect-model/SKILL.md": "0c9be137bb8d59537335627b743d97e653f818cafb9a22bee84bf2961d7ce1df",
+    ".claude/skills/sd3-architect-plan/SKILL.md": "7cc4a8b2a1248d139e476dfa7125a79acf9f168672543177e4ab1da9112ecf48",
+    ".claude/skills/sd3-architect-sources/SKILL.md": "ed784030e5ad83bf38216106085c13d1c647f5dea43726ca8eb65fcd8601a733",
+    ".claude/skills/sd3-engineer-implement/SKILL.md": "6024ce29d3c775c9cfd0480525f775372a873becede89aa9307c67d02efb3921",
+    ".claude/skills/sd3-engineer-tasks/SKILL.md": "b7dae0b599b21319fc1e2cacb313df346ee6b67274a849b54cd17d77cdfb4bcb",
+    ".claude/skills/sd3-engineer-taskstoissues/SKILL.md": "dbcfdf4b752f195846117ef35af7ad6c8c1826a4e83ab7f0082289c78d42c8c6",
+    ".claude/skills/sd3-qa-analyze/SKILL.md": "26d48256a416acb45caf8cb8d0bfe78332f4122860c382a3af6451b0e37740c2"
+  }
+}

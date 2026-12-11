@@ -1,0 +1,13 @@
+{
+  "schema_version": "1.0",
+  "workflows": {
+    "sd3": {
+      "name": "Full SDD Cycle",
+      "version": "1.0.0",
+      "description": "Runs /sd3.analyst.specify \u2192 /sd3.architect.plan \u2192 /sd3.engineer.tasks \u2192 /sd3.engineer.implement with review gates",
+      "source": "bundled",
+      "installed_at": "2026-08-19T18:19:54.574868+00:00",
+      "updated_at": "2026-08-19T18:19:54.574881+00:00"
+    }
+  }
+}

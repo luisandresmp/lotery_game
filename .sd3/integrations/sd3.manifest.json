@@ -1,0 +1,20 @@
+{
+  "integration": "sd3",
+  "version": "0.4.19",
+  "installed_at": "2026-08-19T18:19:54.544714+00:00",
+  "files": {
+    ".sd3/scripts/bash/check-prerequisites.sh": "b83e1231768d3b3cd88910de3cae8e7d1cd3c8cbed628c59c020fa4845bb74c9",
+    ".sd3/scripts/bash/setup-plan.sh": "0d1d7a66de157b0be1385bb91aa71e5bf95550217abf47a73270dab0dc52895a",
+    ".sd3/scripts/bash/create-new-feature.sh": "2029db3b16a604188f0e61173f7177d05c122bd3c268fc6692e480b0066f6e40",
+    ".sd3/scripts/bash/common.sh": "967284aba424b4735ec046feaa64342ab633001d5f1bf503dc559477cdd4de34",
+    ".sd3/templates/cdc-strategy-template.md": "dd0a7c83852d89136fddf1a02009c72c05844ec8fbc9bc8b60d3b3273b5a76c9",
+    ".sd3/templates/checklist-template.md": "6cf9dd8aecff25d475e0dbc785bc02276f63c88e420c590a428ccbeda5721cb4",
+    ".sd3/templates/tasks-template.md": "70a7893407c0ad62749444c995ab7799e926ac9f2ce31989ccc588d589c21a08",
+    ".sd3/templates/brief-template.md": "92fd6351d2e49edecea3ae284c39f05746c8328341d0c280d6475c8497c031e9",
+    ".sd3/templates/spec-template.md": "441fb58f9ccda2e011202de1b956ff177f5015944455a5e91ec97e42f014601d",
+    ".sd3/templates/source-template.md": "07e3270dcecb2b22b64088b220483a994e467571de3d3113916b5ab288061e90",
+    ".sd3/templates/constitution-template.md": "ce7549540fa45543cca797a150201d868e64495fdff39dc38246fb17bd4024b3",
+    ".sd3/templates/plan-template.md": "fb7bfcb156bf9f93d515cbd1c7b434eab50471702071d1015a64898361b08242",
+    ".sd3/templates/model-template.md": "b80b2e7f4f73215ac682fbaa85ec9501b27e572686bd9f07d10c431d685ca050"
+  }
+}

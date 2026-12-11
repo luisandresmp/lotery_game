@@ -87,8 +87,19 @@ next-env.d.ts
 .DS_Store
 # <<< SD3 managed <<<
 
-# Files created when `sd3 init` is run inside this repo during development/testing
-.sd3/
-.claude/
-CLAUDE.md
-
+# --- Showcase repo: publish ALL SD3 artifacts (overrides the managed block above) ---
+# Re-include the SD3 runtime, skills and agent context so the SD3 workflow is visible.
+!.sd3/
+!.sd3/scripts/
+!.sd3/templates/
+!.sd3/integrations/
+!.sd3/workflows/
+!.sd3/init-options.json
+!.sd3/integration.json
+!.claude/
+!.claude/skills/
+!CLAUDE.md
+# ...but never publish local Claude settings or secrets
+.claude/settings.local.json
+.env
+.env.*
