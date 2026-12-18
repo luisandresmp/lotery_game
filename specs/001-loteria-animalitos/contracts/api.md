@@ -348,7 +348,7 @@ jugador. `playerId` va como query param: `GET /api/game/stream?playerId=uuid`.
   empate; ambos en `0` si `ganadores` viene vacío).
   ```json
   {
-    "ganadores": [{ "jugadorId": "uuid", "cartonId": 3 }],
+    "ganadores": [{ "jugadorId": "uuid", "cartonId": 3, "nombre": "Ana" }],
     "premioTotal": 8,
     "premioPorGanador": 8
   }

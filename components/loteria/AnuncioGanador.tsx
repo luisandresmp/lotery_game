@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { reproducirDerrota, reproducirVictoria } from "@/lib/audio/jingles";
 import { fraseAbueloAleatoria } from "@/lib/game/frasesAbuelo";
+import { anuncioQuienGano } from "@/lib/game/ganadores";
 import type { Ganador } from "@/lib/game/types";
 
 const CONFETI = ["🎉", "🎊", "⭐", "🎉", "🎊", "⭐", "🎉", "🎊"];
@@ -35,6 +36,7 @@ export default function AnuncioGanador({
 
   const cantidadGanadores = new Set(ganadores.map((g) => g.jugadorId)).size;
   const mensaje = gano ? "¡Ganaste!" : "No te tocó ganar esta vez.";
+  const quienGano = gano ? null : anuncioQuienGano(ganadores);
   const mensajePremio =
     gano && premioPorGanador > 0
       ? cantidadGanadores > 1
@@ -71,6 +73,12 @@ export default function AnuncioGanador({
           {gano && <span aria-hidden="true">🏆 </span>}
           {mensaje}
         </p>
+        {quienGano && (
+          <p className="font-bold text-ink">
+            <span aria-hidden="true">🏆 </span>
+            {quienGano}
+          </p>
+        )}
         {mensajePremio && <p className="font-bold text-casa-green">{mensajePremio}</p>}
         {!gano && <p className="max-w-xs italic text-ink/80">&ldquo;{frase}&rdquo;</p>}
         <div className="mt-1 flex gap-2">

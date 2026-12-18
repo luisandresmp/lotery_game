@@ -152,7 +152,7 @@ completo — ninguna figura se canta dos veces (Edge Cases, spec.md).
 | `jugadores` | `Jugador[]` | Todos los jugadores conectados a la sala pública. |
 | `bolsa` | `BolsaDeFichas` | Solo existe/tiene sentido mientras `estado !== "espera"`. |
 | `intervaloSorteoMs` | `number` | Fijo, ej. `4000` (ver research.md — valor por defecto documentado como supuesto en spec.md). |
-| `ganadores` | `{ jugadorId: string; cartonId: number }[]` | Vacío hasta `estado === "finalizada"`; puede tener más de un elemento (empate, Edge Cases). |
+| `ganadores` | `{ jugadorId: string; cartonId: number; nombre: string }[]` | Vacío hasta `estado === "finalizada"`; puede tener más de un elemento (empate, Edge Cases). |
 | `premioTotal` | `number` | `0` hasta `estado === "finalizada"` con `ganadores.length > 0`. Es la suma de `cartones.length` de **todos** los jugadores de la sala en ese momento (FR-026). |
 | `premioPorGanador` | `number` | `Math.floor(premioTotal / cantidadDeGanadoresÚnicos)`. El resto de esa división (si no es exacta) no se guarda en ningún lado — "se lo queda la casa", no hay cuenta de banca real. |
 

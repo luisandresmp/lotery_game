@@ -72,6 +72,8 @@ export type PartidaEstado = "espera" | "en_curso" | "finalizada";
 export interface Ganador {
   jugadorId: string;
   cartonId: number;
+  /** Nombre visible del jugador ganador, para que los demás vean quién ganó. */
+  nombre: string;
 }
 
 export interface Partida {

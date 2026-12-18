@@ -438,7 +438,7 @@ export function marcarManual(playerId: string, cartonId: number, celda: number):
   emitirAJugador(playerId, "marca_actualizada", { cartonId, celda, marcada: true });
 
   if (cartonGano(cartonEnJuego.marcas)) {
-    finalizarPartida([{ jugadorId: jugador.publicId, cartonId }]);
+    finalizarPartida([{ jugadorId: jugador.publicId, cartonId, nombre: jugador.nombre ?? "Alguien" }]);
   }
 
   return { ok: true, celda };
@@ -566,7 +566,11 @@ function tickSorteo(): void {
   for (const jugador of partida.jugadores) {
     for (const cartonEnJuego of jugador.cartones) {
       if (cartonGano(cartonEnJuego.marcas)) {
-        ganadoresEsteTick.push({ jugadorId: jugador.publicId, cartonId: cartonEnJuego.cartonId });
+        ganadoresEsteTick.push({
+          jugadorId: jugador.publicId,
+          cartonId: cartonEnJuego.cartonId,
+          nombre: jugador.nombre ?? "Alguien",
+        });
       }
     }
   }
