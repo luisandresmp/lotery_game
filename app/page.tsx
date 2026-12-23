@@ -25,7 +25,6 @@ import type {
   PartidaEstado,
 } from "@/lib/game/types";
 
-const PLAYER_ID_KEY = "loteria-player-id";
 const ONBOARDING_COMPLETO_KEY = "loteria-onboarding-completo";
 const VOZ_ACTIVA_KEY = "loteria-voz-activa";
 const CELDAS_VACIAS = Array.from({ length: 16 }, () => false);
@@ -188,15 +187,6 @@ function reducer(estado: EstadoUI, accion: Accion): EstadoUI {
   }
 }
 
-function obtenerPlayerId(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.sessionStorage.getItem(PLAYER_ID_KEY);
-}
-
-function guardarPlayerId(playerId: string): void {
-  window.sessionStorage.setItem(PLAYER_ID_KEY, playerId);
-}
-
 export default function Home() {
   const [estado, dispatch] = useReducer(reducer, estadoInicial);
   const playerIdRef = useRef<string | null>(null);
@@ -279,18 +269,26 @@ export default function Home() {
     let cancelado = false;
 
     async function iniciar() {
-      const playerIdGuardado = obtenerPlayerId();
       const respuesta = await fetch("/api/game/join", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ playerId: playerIdGuardado }),
+        body: "{}",
       });
+      if (!respuesta.ok) {
+        if (!cancelado) {
+          dispatch({
+            type: "error",
+            mensaje: respuesta.status === 503 ? "La sala está llena, intenta en unos minutos." : "No se pudo entrar a la sala.",
+          });
+        }
+        return;
+      }
       const datos = await respuesta.json();
       if (cancelado) return;
 
-      guardarPlayerId(datos.playerId);
-      playerIdRef.current = datos.playerId;
-      dispatch({ type: "set_player_id", playerId: datos.playerId });
+      // El secreto vive solo en una cookie HttpOnly; aquí solo hay ids públicos.
+      playerIdRef.current = datos.publicId;
+      dispatch({ type: "set_player_id", playerId: datos.publicId });
 
       // El servidor guarda todo en memoria (sin base de datos): si se reinicia, "olvida" el
       // nombre de este jugador aunque el navegador siga creyendo que ya completó el onboarding
@@ -304,7 +302,11 @@ export default function Home() {
       }
       setOnboardingCompleto(tieneNombreEnServidor);
 
-      const stream = new EventSource(`/api/game/stream?playerId=${datos.playerId}`);
+      const stream = new EventSource("/api/game/stream");
+      stream.addEventListener("sesion_reemplazada", () => {
+        stream.close();
+        dispatch({ type: "error", mensaje: "Abriste la sala en otra pestaña; esta quedó inactiva." });
+      });
       stream.addEventListener("estado_inicial", (evento) => {
         dispatch({ type: "estado_inicial", payload: JSON.parse((evento as MessageEvent).data) });
       });
@@ -370,7 +372,6 @@ export default function Home() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          playerId,
           cartonId,
           accion: yaPrevisualizado ? "deseleccionar" : "seleccionar",
         }),
@@ -398,7 +399,7 @@ export default function Home() {
     const respuesta = await fetch("/api/game/ready", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ playerId, listo }),
+      body: JSON.stringify({ listo }),
     });
     if (!respuesta.ok) {
       const datos = await respuesta.json();
@@ -418,7 +419,7 @@ export default function Home() {
     const respuesta = await fetch("/api/game/skip-round", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ playerId, salta }),
+      body: JSON.stringify({ salta }),
     });
     if (!respuesta.ok) {
       dispatch({ type: "error", mensaje: "No se pudo actualizar tu estado." });
@@ -431,7 +432,7 @@ export default function Home() {
     const respuesta = await fetch("/api/game/mark", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ playerId, cartonId, celda }),
+      body: JSON.stringify({ cartonId, celda }),
     });
     if (!respuesta.ok) {
       const datos = await respuesta.json();
@@ -445,7 +446,7 @@ export default function Home() {
     const respuesta = await fetch("/api/game/mode", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ playerId, modo }),
+      body: JSON.stringify({ modo }),
     });
     if (!respuesta.ok) {
       dispatch({
@@ -463,7 +464,7 @@ export default function Home() {
     const respuesta = await fetch("/api/game/name", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ playerId, nombre }),
+      body: JSON.stringify({ nombre }),
     });
     if (!respuesta.ok) {
       dispatch({ type: "error", mensaje: "No se pudo registrar el nombre" });
@@ -485,7 +486,7 @@ export default function Home() {
     const respuesta = await fetch("/api/game/restart", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ playerId }),
+      body: JSON.stringify({}),
     });
     if (!respuesta.ok) {
       const datos = await respuesta.json();

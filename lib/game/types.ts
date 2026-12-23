@@ -33,7 +33,10 @@ export interface CartonEnJuego {
 export type Modo = "manual" | "automatico";
 
 export interface Jugador {
+  /** Secreto de portador: NUNCA se envía a otros jugadores. */
   id: string;
+  /** Identificador público, seguro de difundir en roster/ganadores. */
+  publicId: string;
   nombre: string | null;
   creditos: number;
   modo: Modo;
@@ -42,6 +45,7 @@ export interface Jugador {
   listo: boolean;
   saltaRonda: boolean;
   conectado: boolean;
+  desconectadoDesde: number | null;
 }
 
 export interface JugadorSala {

@@ -7,6 +7,14 @@ y para poder escribir tasks concretas en el Phase 2.
 Todas las rutas (excepto `stream`) devuelven JSON. Todas requieren `playerId` (el UUID de
 cliente, ver research.md Decisión 5) salvo `join`, que lo crea.
 
+> **Actualización de seguridad (ver [SECURITY.md](../../../SECURITY.md))**: el `playerId` ya NO
+> viaja en cuerpos ni en la query. Lo emite el servidor en `join` mediante la cookie
+> `lot_pid` (`HttpOnly; SameSite=Strict`) y el cliente solo recibe un `publicId` no secreto
+> (usado en roster y ganadores). `stream` y todas las rutas POST leen la cookie; los campos
+> `playerId` descritos abajo son históricos. Los POST exigen `Content-Type: application/json`,
+> mismo origen y cuerpo ≤ 2 KB; `restart` ahora requiere jugador válido. Códigos nuevos: 401
+> (sin cookie válida), 403 (origen), 413, 415, 429 (rate limit), 503 (sala llena).
+
 ## `POST /api/game/join`
 
 Un jugador entra a la sala pública. Si el `playerId` no existe en la partida actual, se crea con

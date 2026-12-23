@@ -4,10 +4,13 @@ import { emitirAJugador, emitirATodos } from "./broadcast";
 import { obtenerCarton } from "./cartones";
 import { crearBolsa, sacarFigura } from "./sorteo";
 import type { CartonEnJuego, CartonOcupado, Ganador, Jugador, JugadorSala, Modo, Partida } from "./types";
+import { esTokenValido } from "./http";
 import { cartonGano } from "./victoria";
 
 const CREDITOS_INICIALES = 2;
 const INTERVALO_SORTEO_MS = 4000;
+const MAX_JUGADORES = 40;
+const PURGA_DESCONECTADOS_MS = 10 * 60 * 1000;
 
 function crearPartida(): Partida {
   return {
@@ -55,13 +58,39 @@ export function obtenerJugador(playerId: string): Jugador | undefined {
   return partida.jugadores.find((jugador) => jugador.id === playerId);
 }
 
-export function unirseJugador(playerIdExistente: string | null): Jugador {
-  const existente = playerIdExistente ? obtenerJugador(playerIdExistente) : undefined;
+export function obtenerJugadorPorPublicId(publicId: string): Jugador | undefined {
+  return partida.jugadores.find((jugador) => jugador.publicId === publicId);
+}
+
+/** Elimina jugadores desconectados hace mucho (solo fuera de una partida en curso). */
+function purgarDesconectados(): void {
+  if (partida.estado === "en_curso") return;
+  const limite = Date.now() - PURGA_DESCONECTADOS_MS;
+  partida.jugadores = partida.jugadores.filter(
+    (j) => j.conectado || j.desconectadoDesde === null || j.desconectadoDesde > limite
+  );
+}
+
+/**
+ * El `playerId` es un secreto de portador (quien lo tiene actúa como ese jugador), así que
+ * SOLO lo genera el servidor: un id inexistente o mal formado enviado por el cliente se
+ * ignora y se emite uno nuevo. Devuelve null si la sala está llena.
+ */
+export function unirseJugador(playerIdExistente: string | null): Jugador | null {
+  const existente =
+    playerIdExistente && esTokenValido(playerIdExistente)
+      ? obtenerJugador(playerIdExistente)
+      : undefined;
   if (existente) {
     return existente;
   }
+  if (partida.jugadores.length >= MAX_JUGADORES) {
+    purgarDesconectados();
+    if (partida.jugadores.length >= MAX_JUGADORES) return null;
+  }
   const jugador: Jugador = {
-    id: playerIdExistente ?? randomUUID(),
+    id: randomUUID(),
+    publicId: randomUUID(),
     nombre: null,
     creditos: CREDITOS_INICIALES,
     modo: "manual",
@@ -70,6 +99,7 @@ export function unirseJugador(playerIdExistente: string | null): Jugador {
     listo: false,
     saltaRonda: false,
     conectado: false,
+    desconectadoDesde: Date.now(),
   };
   partida.jugadores.push(jugador);
   return jugador;
@@ -79,6 +109,7 @@ export function marcarConectado(playerId: string, conectado: boolean): void {
   const jugador = obtenerJugador(playerId);
   if (jugador) {
     jugador.conectado = conectado;
+    jugador.desconectadoDesde = conectado ? null : Date.now();
   }
   // Si un jugador se desconecta mientras la sala espera, deja de contar para el arranque
   // automático: hay que reevaluar por si el resto ya estaba listo y solo faltaba él.
@@ -93,7 +124,7 @@ export function obtenerRosterSala(): JugadorSala[] {
   return partida.jugadores
     .filter((jugador): jugador is Jugador & { nombre: string } => Boolean(jugador.nombre))
     .map((jugador) => ({
-      id: jugador.id,
+      id: jugador.publicId,
       nombre: jugador.nombre,
       cantidadCartones: jugador.cartonesPrevisualizados.length + jugador.cartones.length,
       listo: jugador.listo,
@@ -115,7 +146,7 @@ export function obtenerCartonesOcupados(): CartonOcupado[] {
       ...jugador.cartones.map((c) => c.cartonId),
     ];
     for (const cartonId of idsOcupados) {
-      ocupados.push({ cartonId, jugadorId: jugador.id, nombre });
+      ocupados.push({ cartonId, jugadorId: jugador.publicId, nombre });
     }
   }
   return ocupados;
@@ -135,7 +166,13 @@ function emitirEstadoSala(): void {
  */
 export function asignarNombre(playerId: string, nombre: string): { ok: boolean } {
   const jugador = obtenerJugador(playerId);
-  const nombreLimpio = nombre.trim().slice(0, NOMBRE_MAX_LARGO);
+  // Sin caracteres de control/formato (incl. marcas bidi que invierten texto) y por puntos de
+  // código, para no cortar un emoji a la mitad.
+  const nombreLimpio = Array.from(
+    nombre.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "").replace(/\s+/g, " ").trim()
+  )
+    .slice(0, NOMBRE_MAX_LARGO)
+    .join("");
   if (!jugador || !nombreLimpio) {
     return { ok: false };
   }
@@ -352,7 +389,9 @@ function emitirCuentaRegresiva(segundosRestantes: number): void {
   }, 1000);
 }
 
-type ResultadoModo = { ok: true } | { ok: false; error: "partida_no_en_espera" };
+type ResultadoModo =
+  | { ok: true }
+  | { ok: false; error: "partida_no_en_espera" | "jugador_invalido" };
 
 /**
  * El modo (manual/automático) solo se puede elegir antes de que arranque el sorteo — una vez
@@ -365,9 +404,10 @@ export function cambiarModo(playerId: string, modo: Modo): ResultadoModo {
     return { ok: false, error: "partida_no_en_espera" };
   }
   const jugador = obtenerJugador(playerId);
-  if (jugador) {
-    jugador.modo = modo;
+  if (!jugador) {
+    return { ok: false, error: "jugador_invalido" };
   }
+  jugador.modo = modo;
   return { ok: true };
 }
 
@@ -386,6 +426,9 @@ export function marcarManual(playerId: string, cartonId: number, celda: number):
     return { ok: false, error: "carton_invalido" };
   }
 
+  if (!Number.isInteger(celda) || celda < 0 || celda >= cartonBase.celdas.length) {
+    return { ok: false, error: "carton_invalido" };
+  }
   const figuraId = cartonBase.celdas[celda];
   if (!figuraId || !partida.bolsa.figurasCantadas.includes(figuraId)) {
     return { ok: false, error: "figura_no_cantada" };
@@ -395,15 +438,20 @@ export function marcarManual(playerId: string, cartonId: number, celda: number):
   emitirAJugador(playerId, "marca_actualizada", { cartonId, celda, marcada: true });
 
   if (cartonGano(cartonEnJuego.marcas)) {
-    finalizarPartida([{ jugadorId: playerId, cartonId }]);
+    finalizarPartida([{ jugadorId: jugador.publicId, cartonId }]);
   }
 
   return { ok: true, celda };
 }
 
-type ResultadoReinicio = { ok: true } | { ok: false; error: "partida_no_finalizada" };
+type ResultadoReinicio =
+  | { ok: true }
+  | { ok: false; error: "partida_no_finalizada" | "jugador_invalido" };
 
-export function reiniciarPartida(): ResultadoReinicio {
+export function reiniciarPartida(playerId: string): ResultadoReinicio {
+  if (!obtenerJugador(playerId)) {
+    return { ok: false, error: "jugador_invalido" };
+  }
   if (partida.estado !== "finalizada") {
     return { ok: false, error: "partida_no_finalizada" };
   }
@@ -465,10 +513,10 @@ function finalizarPartida(ganadores: Ganador[]): void {
     premioPorGanador = Math.floor(premioTotal / jugadoresGanadoresUnicos.length);
     if (premioPorGanador > 0) {
       for (const jugadorId of jugadoresGanadoresUnicos) {
-        const jugador = obtenerJugador(jugadorId);
+        const jugador = obtenerJugadorPorPublicId(jugadorId);
         if (jugador) {
           jugador.creditos += premioPorGanador;
-          emitirAJugador(jugadorId, "creditos_actualizados", { creditos: jugador.creditos });
+          emitirAJugador(jugador.id, "creditos_actualizados", { creditos: jugador.creditos });
         }
       }
     }
@@ -518,7 +566,7 @@ function tickSorteo(): void {
   for (const jugador of partida.jugadores) {
     for (const cartonEnJuego of jugador.cartones) {
       if (cartonGano(cartonEnJuego.marcas)) {
-        ganadoresEsteTick.push({ jugadorId: jugador.id, cartonId: cartonEnJuego.cartonId });
+        ganadoresEsteTick.push({ jugadorId: jugador.publicId, cartonId: cartonEnJuego.cartonId });
       }
     }
   }
@@ -527,8 +575,7 @@ function tickSorteo(): void {
   }
 }
 
-export function estadoInicialParaJugador(playerId: string) {
-  const jugador = unirseJugador(playerId);
+export function estadoInicialParaJugador(jugador: Jugador) {
   return {
     creditos: jugador.creditos,
     cartones: jugador.cartones,

@@ -1,11 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { leerCuerpoSeguro, tokenDe } from "@/lib/game/http";
 import { asignarNombre } from "@/lib/game/state";
 
 export async function POST(request: NextRequest) {
-  const body = await request.json().catch(() => ({}));
-  const playerId = typeof body.playerId === "string" ? body.playerId : "";
-  const nombre = typeof body.nombre === "string" ? body.nombre : "";
+  const entrada = await leerCuerpoSeguro(request);
+  if (!entrada.ok) return entrada.response;
+  const playerId = tokenDe(request);
+  if (typeof playerId !== "string") return playerId;
+
+  const nombre = typeof entrada.body.nombre === "string" ? entrada.body.nombre.slice(0, 200) : "";
 
   const resultado = asignarNombre(playerId, nombre);
   if (!resultado.ok) {

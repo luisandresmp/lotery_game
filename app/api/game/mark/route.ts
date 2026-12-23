@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 
+import { esEnteroEnRango, leerCuerpoSeguro, tokenDe } from "@/lib/game/http";
 import { marcarManual } from "@/lib/game/state";
 
 export async function POST(request: NextRequest) {
-  const body = await request.json().catch(() => ({}));
-  const playerId = typeof body.playerId === "string" ? body.playerId : "";
-  const cartonId = typeof body.cartonId === "number" ? body.cartonId : -1;
-  const celda = typeof body.celda === "number" ? body.celda : -1;
+  const entrada = await leerCuerpoSeguro(request);
+  if (!entrada.ok) return entrada.response;
+  const playerId = tokenDe(request);
+  if (typeof playerId !== "string") return playerId;
+
+  const { cartonId, celda } = entrada.body;
+  if (!esEnteroEnRango(cartonId, 0, 1000) || !esEnteroEnRango(celda, 0, 1000)) {
+    return NextResponse.json({ error: "carton_invalido" }, { status: 400 });
+  }
 
   const resultado = marcarManual(playerId, cartonId, celda);
   if (!resultado.ok) {
