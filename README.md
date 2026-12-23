@@ -111,7 +111,8 @@ npm run build && npm start   # modo producción, instancia única
 
 | Variable | Para qué | Si falta |
 | --- | --- | --- |
-| `DATABASE_URL` | Postgres donde se guardan cuentas, sesiones y el libro de créditos. Las tablas se crean solas al arrancar. | Todo se guarda en memoria y se pierde al reiniciar. |
+| `DATABASE_URL` | Postgres donde se guardan cuentas, sesiones y el libro de créditos. Las tablas se crean solas al arrancar. En Supabase, usar la cadena del *Session pooler* (Render no sale por IPv6). | Todo se guarda en memoria y se pierde al reiniciar. |
+| `DATABASE_CA_CERT` | Certificado raíz del servidor en PEM (en Supabase: Database settings → SSL Configuration). Con él la conexión verifica al servidor. | Decide el `sslmode` de la URL. |
 | `PAGOS_REALES` | `true` apaga los créditos de regalo (2 de bienvenida y el piso de 2 por partida). La carga y el retiro con dinero todavía no existen. | Apagado: créditos de prueba sin valor. |
 | `TEST_DATABASE_URL` | Solo para `npm test`: corre las pruebas del almacén también contra un Postgres descartable. | Esas pruebas se saltan. |
 

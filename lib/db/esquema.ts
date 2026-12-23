@@ -28,4 +28,11 @@ CREATE TABLE IF NOT EXISTS movimiento_credito (
   creado_en   timestamptz NOT NULL DEFAULT now(),
   UNIQUE (usuario_id, motivo, referencia)
 );
+
+-- En Supabase, el esquema public también se expone por su API REST. Con RLS activo y sin
+-- políticas, esa API no ve ni toca estas tablas; el juego entra con el usuario dueño de la
+-- base, que no pasa por RLS. En un Postgres común esto no cambia nada.
+ALTER TABLE usuario ENABLE ROW LEVEL SECURITY;
+ALTER TABLE sesion ENABLE ROW LEVEL SECURITY;
+ALTER TABLE movimiento_credito ENABLE ROW LEVEL SECURITY;
 `;
