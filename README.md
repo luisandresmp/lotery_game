@@ -101,14 +101,23 @@ npm install
 npm run dev        # http://localhost:3000
 ```
 
-Abre varias pestañas (o dispositivos en tu red) para simular varios jugadores.
+Cada jugador entra con su cuenta (usuario y contraseña). Para simular varios jugadores, usa
+navegadores distintos o ventanas de incógnito, cada una con su cuenta.
 
 ```bash
 npm test           # pruebas unitarias (Vitest)
 npm run build && npm start   # modo producción, instancia única
 ```
 
-No hay variables de entorno ni claves que configurar.
+| Variable | Para qué | Si falta |
+| --- | --- | --- |
+| `DATABASE_URL` | Postgres donde se guardan cuentas, sesiones y el libro de créditos. Las tablas se crean solas al arrancar. | Todo se guarda en memoria y se pierde al reiniciar. |
+| `PAGOS_REALES` | `true` apaga los créditos de regalo (2 de bienvenida y el piso de 2 por partida). La carga y el retiro con dinero todavía no existen. | Apagado: créditos de prueba sin valor. |
+| `TEST_DATABASE_URL` | Solo para `npm test`: corre las pruebas del almacén también contra un Postgres descartable. | Esas pruebas se saltan. |
+
+El saldo de cada jugador es la suma de sus movimientos en `movimiento_credito` (regalo de
+bienvenida, recarga de prueba, cartón jugado, premio). Cada movimiento tiene una referencia
+única, así que anotar dos veces el mismo hecho no lo duplica.
 
 ## 🔁 Reproduce el experimento con SD3
 

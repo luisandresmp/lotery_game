@@ -37,6 +37,8 @@ export interface Jugador {
   id: string;
   /** Identificador público, seguro de difundir en roster/ganadores. */
   publicId: string;
+  /** Cuenta dueña de este jugador; sus créditos se anotan en el libro de esa cuenta. */
+  usuarioId: string;
   nombre: string | null;
   creditos: number;
   modo: Modo;

@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
 
+import { CREDITOS_INICIALES, regalosDePruebaActivos } from "@/lib/config";
+import { obtenerAlmacen } from "@/lib/db";
+
 import { emitirAJugador, emitirATodos } from "./broadcast";
 import { obtenerCarton } from "./cartones";
 import { crearBolsa, sacarFigura } from "./sorteo";
 import type { CartonEnJuego, CartonOcupado, Ganador, Jugador, JugadorSala, Modo, Partida } from "./types";
-import { esTokenValido } from "./http";
+import { anotar } from "./libro";
 import { cartonGano } from "./victoria";
 
-const CREDITOS_INICIALES = 2;
 const INTERVALO_SORTEO_MS = 4000;
 const MAX_JUGADORES = 40;
 const PURGA_DESCONECTADOS_MS = 10 * 60 * 1000;
@@ -71,16 +73,26 @@ function purgarDesconectados(): void {
   );
 }
 
+export function obtenerJugadorDeUsuario(usuarioId: string): Jugador | undefined {
+  return partida.jugadores.find((jugador) => jugador.usuarioId === usuarioId);
+}
+
+export interface CuentaParaUnirse {
+  usuarioId: string;
+  /** Nombre guardado en la cuenta (null si todavía no pasó por la bienvenida). */
+  nombre: string | null;
+  /** Saldo según el libro de movimientos. */
+  saldo: number;
+}
+
 /**
- * El `playerId` es un secreto de portador (quien lo tiene actúa como ese jugador), así que
- * SOLO lo genera el servidor: un id inexistente o mal formado enviado por el cliente se
- * ignora y se emite uno nuevo. Devuelve null si la sala está llena.
+ * Cada cuenta tiene a lo sumo un jugador en la sala: si ya está (otra pestaña, otro
+ * dispositivo, una recarga), se reutiliza con su saldo en memoria. Si no, se crea con el saldo
+ * del libro. El `playerId` es un secreto de portador que SOLO genera el servidor. Devuelve null
+ * si la sala está llena.
  */
-export function unirseJugador(playerIdExistente: string | null): Jugador | null {
-  const existente =
-    playerIdExistente && esTokenValido(playerIdExistente)
-      ? obtenerJugador(playerIdExistente)
-      : undefined;
+export function unirseJugador(cuenta: CuentaParaUnirse): Jugador | null {
+  const existente = obtenerJugadorDeUsuario(cuenta.usuarioId);
   if (existente) {
     return existente;
   }
@@ -91,8 +103,9 @@ export function unirseJugador(playerIdExistente: string | null): Jugador | null 
   const jugador: Jugador = {
     id: randomUUID(),
     publicId: randomUUID(),
-    nombre: null,
-    creditos: CREDITOS_INICIALES,
+    usuarioId: cuenta.usuarioId,
+    nombre: cuenta.nombre,
+    creditos: cuenta.saldo,
     modo: "manual",
     cartones: [],
     cartonesPrevisualizados: [],
@@ -177,6 +190,10 @@ export function asignarNombre(playerId: string, nombre: string): { ok: boolean }
     return { ok: false };
   }
   jugador.nombre = nombreLimpio;
+  // Se guarda en la cuenta para que, al volver, no tenga que pasar de nuevo por la bienvenida.
+  obtenerAlmacen()
+    .actualizarNombre(jugador.usuarioId, nombreLimpio)
+    .catch((error: unknown) => console.error("[cuentas] no se pudo guardar el nombre", error));
   emitirEstadoSala();
   return { ok: true };
 }
@@ -357,6 +374,12 @@ function comenzarSorteoAhora(): void {
       const cartonBase = obtenerCarton(cartonId);
       if (!cartonBase) continue;
       jugador.creditos -= 1;
+      anotar({
+        usuarioId: jugador.usuarioId,
+        monto: -1,
+        motivo: "carton",
+        referencia: `${partida.id}:${cartonId}`,
+      });
       const nuevoCarton: CartonEnJuego = {
         cartonId,
         marcas: Array.from({ length: cartonBase.celdas.length }, () => false),
@@ -455,17 +478,28 @@ export function reiniciarPartida(playerId: string): ResultadoReinicio {
   if (partida.estado !== "finalizada") {
     return { ok: false, error: "partida_no_finalizada" };
   }
+  const partidaTerminada = partida.id;
+  // Cada ronda tiene su propio id: es la referencia de sus movimientos en el libro.
+  partida.id = randomUUID();
   partida.estado = "espera";
   partida.bolsa = { figurasRestantes: [], figurasCantadas: [] };
   partida.ganadores = [];
   partida.premioTotal = 0;
   partida.premioPorGanador = 0;
   for (const jugador of partida.jugadores) {
-    // Versión de prueba: el saldo nunca baja de 2 créditos al empezar una partida nueva (para
-    // siempre poder seguir jugando, ver FR-015), pero los créditos ganados en la partida
-    // anterior (FR-026) NO se pierden si el jugador quedó con más de 2 — antes se pisaban
-    // siempre a 2, lo que habría vaciado cualquier premio apenas terminada la partida.
-    jugador.creditos = Math.max(jugador.creditos, CREDITOS_INICIALES);
+    // Versión de prueba (pagos reales apagados): el saldo nunca baja de 2 créditos al empezar
+    // una partida nueva (para siempre poder seguir jugando, ver FR-015), pero los créditos
+    // ganados en la partida anterior (FR-026) NO se pierden si el jugador quedó con más de 2.
+    // La recarga se anota en el libro como "recarga_prueba"; con PAGOS_REALES=true no hay.
+    if (regalosDePruebaActivos() && jugador.creditos < CREDITOS_INICIALES) {
+      anotar({
+        usuarioId: jugador.usuarioId,
+        monto: CREDITOS_INICIALES - jugador.creditos,
+        motivo: "recarga_prueba",
+        referencia: partidaTerminada,
+      });
+      jugador.creditos = CREDITOS_INICIALES;
+    }
     jugador.cartones = [];
     jugador.cartonesPrevisualizados = [];
     jugador.listo = false;
@@ -516,6 +550,12 @@ function finalizarPartida(ganadores: Ganador[]): void {
         const jugador = obtenerJugadorPorPublicId(jugadorId);
         if (jugador) {
           jugador.creditos += premioPorGanador;
+          anotar({
+            usuarioId: jugador.usuarioId,
+            monto: premioPorGanador,
+            motivo: "premio",
+            referencia: partida.id,
+          });
           emitirAJugador(jugador.id, "creditos_actualizados", { creditos: jugador.creditos });
         }
       }

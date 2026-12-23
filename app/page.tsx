@@ -14,6 +14,7 @@ import NotificacionError from "@/components/loteria/NotificacionError";
 import PantallaCultural from "@/components/loteria/PantallaCultural";
 import SelectorDeCartones from "@/components/loteria/SelectorDeCartones";
 import UltimasFichas from "@/components/loteria/UltimasFichas";
+import PantallaCuenta from "@/components/cuenta/PantallaCuenta";
 import Onboarding from "@/components/onboarding/Onboarding";
 import { obtenerFigura } from "@/lib/game/figuras";
 import type {
@@ -191,6 +192,9 @@ export default function Home() {
   const [estado, dispatch] = useReducer(reducer, estadoInicial);
   const playerIdRef = useRef<string | null>(null);
   const [onboardingCompleto, setOnboardingCompleto] = useState<boolean | null>(null);
+  // Sin sesión iniciada, /join responde 401 y se muestra la pantalla de cuenta.
+  const [necesitaCuenta, setNecesitaCuenta] = useState(false);
+  const [intentoUnion, setIntentoUnion] = useState(0);
   const [panelSalaAbierto, setPanelSalaAbierto] = useState(false);
   const [salioDeLaPartida, setSalioDeLaPartida] = useState(false);
   const [vozActiva, setVozActiva] = useState(false);
@@ -274,6 +278,10 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: "{}",
       });
+      if (respuesta.status === 401) {
+        if (!cancelado) setNecesitaCuenta(true);
+        return;
+      }
       if (!respuesta.ok) {
         if (!cancelado) {
           dispatch({
@@ -361,6 +369,21 @@ export default function Home() {
       cancelado = true;
       limpiarPromesa.then((limpiar) => limpiar?.());
     };
+  }, [intentoUnion]);
+
+  const cuentaLista = useCallback(() => {
+    setNecesitaCuenta(false);
+    setIntentoUnion((n) => n + 1);
+  }, []);
+
+  const salirDeLaCuenta = useCallback(async () => {
+    await fetch("/api/cuenta/salir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: "{}",
+    }).catch(() => undefined);
+    window.sessionStorage.removeItem(ONBOARDING_COMPLETO_KEY);
+    window.location.reload();
   }, []);
 
   const seleccionarCarton = useCallback(
@@ -539,6 +562,13 @@ export default function Home() {
               <span aria-hidden="true">🎴</span> {estado.salaJugadores.length}
               <span className="sr-only"> jugadores en la sala</span>
             </button>
+            <button
+              type="button"
+              onClick={salirDeLaCuenta}
+              className="rounded-lg border-2 border-wood-dark bg-parchment px-3 py-1 text-sm font-bold text-ink"
+            >
+              Salir
+            </button>
           </div>
         </header>
 
@@ -648,7 +678,9 @@ export default function Home() {
 
       {estado.cuentaRegresiva !== null && <CuentaRegresiva segundos={estado.cuentaRegresiva} />}
 
-      {onboardingCompleto === false && (
+      {necesitaCuenta && <PantallaCuenta onListo={cuentaLista} />}
+
+      {onboardingCompleto === false && !necesitaCuenta && (
         <Onboarding
           playerId={estado.playerId}
           onRegistrarNombre={registrarNombre}
